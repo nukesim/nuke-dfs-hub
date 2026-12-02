@@ -44,6 +44,8 @@ def name_key(name):
 
 
 def load_market_snapshot(event):
+    if "heroworldchallenge" in name_key(event):
+        return json.loads((DATA / "pga_hero_2026_market.json").read_text())
     if "austinchampionship" not in name_key(event) and "goodgoodchampionship" not in name_key(event):
         return {}
     return json.loads((DATA / "pga_austin_2026_market.json").read_text())

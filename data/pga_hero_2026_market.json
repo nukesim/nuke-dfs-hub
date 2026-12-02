@@ -1,0 +1,88 @@
+{
+  "source": "DraftKings via GOLF.com",
+  "source_url": "https://golf.com/news/2026-hero-world-challenge-odds-tiger-woods-return/?amp=1",
+  "odds_as_of": "2026-11-30",
+  "checked_on": "2026-12-02",
+  "players": [
+    {
+      "name": "Scottie Scheffler",
+      "american_odds": 205
+    },
+    {
+      "name": "Xander Schauffele",
+      "american_odds": 1000
+    },
+    {
+      "name": "Matt Fitzpatrick",
+      "american_odds": 1275
+    },
+    {
+      "name": "Cameron Young",
+      "american_odds": 1100
+    },
+    {
+      "name": "Sam Burns",
+      "american_odds": 1150
+    },
+    {
+      "name": "Chris Gotterup",
+      "american_odds": 1375
+    },
+    {
+      "name": "J.J. Spaun",
+      "american_odds": 1750
+    },
+    {
+      "name": "Si Woo Kim",
+      "american_odds": 1400
+    },
+    {
+      "name": "Hideki Matsuyama",
+      "american_odds": 1700
+    },
+    {
+      "name": "Justin Thomas",
+      "american_odds": 1500
+    },
+    {
+      "name": "Jacob Bridgeman",
+      "american_odds": 1600
+    },
+    {
+      "name": "Tom Kim",
+      "american_odds": 1900
+    },
+    {
+      "name": "Ryan Gerard",
+      "american_odds": 1950
+    },
+    {
+      "name": "Robert MacIntyre",
+      "american_odds": 1800
+    },
+    {
+      "name": "Michael Brennan",
+      "american_odds": 2000
+    },
+    {
+      "name": "Keegan Bradley",
+      "american_odds": 3000
+    },
+    {
+      "name": "Sepp Straka",
+      "american_odds": 4200
+    },
+    {
+      "name": "Akshay Bhatia",
+      "american_odds": 3300
+    },
+    {
+      "name": "Rickie Fowler",
+      "american_odds": 4500
+    },
+    {
+      "name": "Tiger Woods",
+      "american_odds": 7800
+    }
+  ]
+}

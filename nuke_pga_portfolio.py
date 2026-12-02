@@ -114,6 +114,10 @@ def automatic_exposure_caps(salaries, projections, cut_prob, ownership):
     # Ownership is only a modest allocation signal because it is estimated.
     own = np.clip(np.asarray(ownership, dtype=float), 0, 100)
     caps = low + (high-low) * (.85*strength + .15*np.clip(own/20., 0, 1))
+    # A 20-player no-cut pool needs 600% total roster exposure; conventional
+    # large-field caps can make the default portfolio impossible.
+    if len(salary)<=20 and np.allclose(cut_prob,1):
+        caps=np.maximum(caps,45.)
     return np.floor(caps).astype(int)
 
 
@@ -157,6 +161,21 @@ def generate_pga_candidates(ids, salaries, projections, ownership, n, min_salary
         budgets = wave_lineup_targets(n, {k: v/sum(quotas.values())*100 for k, v in quotas.items()})
     else:
         budgets = {None: n}
+    # Enumerate tiny pools directly: rejection sampling cannot reach requests
+    # larger than the entire legal lineup universe.
+    if len(avail)+len(locked)<=20 and wave_targets is None and wave_bounds is None:
+        from itertools import combinations
+        legal=[]
+        for picks in combinations(avail,need):
+            idx=np.concatenate([locked,np.asarray(picks,dtype=int)])
+            salary=int(salaries[idx].sum())
+            if min_salary<=salary<=50000:
+                legal.append({"idx":idx,"salary":salary,
+                              "own_product":float(np.prod(np.clip(own[idx]/100,.002,.99)))})
+        if len(legal)>n:
+            order=rng.permutation(len(legal))[:n]
+            return [legal[i] for i in order]
+        return legal
     seen, out = set(), []
     locked_salary = int(salaries[locked].sum())
     locked_am = int(np.sum(wave[locked] == "AM"))

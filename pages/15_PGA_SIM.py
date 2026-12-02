@@ -65,7 +65,22 @@ def ownership_estimate(d):
     market=pd.to_numeric(d.get("Market Adjustment",pd.Series(0.,index=d.index)),errors="coerce").fillna(0).to_numpy(float)
     raw*=np.exp(market/12)
     # six roster spots across the field -> ownership sums to ~600%
-    return raw/raw.sum()*600
+    if not len(raw):
+        return raw
+    remaining=min(600.,100.*len(raw))
+    own=np.zeros(len(raw),dtype=float)
+    active=np.ones(len(raw),dtype=bool)
+    while active.any() and remaining>1e-9:
+        allocation=remaining*raw[active]/raw[active].sum()
+        ix=np.flatnonzero(active)
+        saturated=allocation>100.
+        if not saturated.any():
+            own[ix]=allocation
+            break
+        own[ix[saturated]]=100.
+        remaining-=100.*saturated.sum()
+        active[ix[saturated]]=False
+    return own
 
 
 def _norm_name(x):
@@ -351,11 +366,31 @@ def _austin_2026_context():
             "tee_url":"https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2026/pgatour/austinchampionship/roundInfo/R1%20and%20R2%20Tee%20Times.pdf"}
 
 
+def _hero_2026_context():
+    """Published R1 pairings; never fabricate later-round tee times."""
+    groups = [["10:51","Akshay Bhatia","Si Woo Kim"],["11:02","Ryan Gerard","Michael Brennan"],["11:13","Sepp Straka","Robert MacIntyre"],["11:24","J.J. Spaun","Jacob Bridgeman"],["11:35","Sam Burns","Chris Gotterup"],["11:46","Rickie Fowler","Keegan Bradley"],["11:57","Justin Thomas","Tiger Woods"],["12:08","Tom Kim","Scottie Scheffler"],["12:19","Xander Schauffele","Matt Fitzpatrick"],["12:30","Cameron Young","Hideki Matsuyama"]]
+    tee = {}
+    for clock, first, second in groups:
+        stamp = pd.Timestamp("2026-12-03 " + clock, tz="America/Nassau").isoformat()
+        for name in (first, second):
+            tee[_norm_name(name)] = {1: stamp}
+    return {"event_id":"2026478","event_name":"Hero World Challenge",
+            "course":"Albany Golf Course","location":"New Providence, Bahamas",
+            "timezone":"America/Nassau","timezone_label":"EST (Albany local)",
+            "has_cut":False,"single_start_wave":True,
+            "round_dates":["2026-12-03","2026-12-04","2026-12-05","2026-12-06"],
+            "tee_times":tee,"tee_source":"GOLF.com / Fairway File R1 pairings",
+            "status":"Round 1 verified; later rounds pending",
+            "tee_url":"https://www.pgatour.com/tournaments/2026/hero-world-challenge/R2026478/tee-times"}
+
+
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_pga_context(event_name, player_names=(), refresh_token=0):
     """Automatic event, course and tee-time context with a published current-event fallback."""
     out={"event_id":None,"event_name":event_name,"course":"","location":"","lat":None,"lon":None,"tee_times":{},"status":"Tee times not released"}
     wanted=_norm_name(event_name)
+    if "heroworldchallenge" in wanted and datetime.now().year == 2026:
+        return _hero_2026_context()
     if ("austinchampionship" in wanted or "goodgoodchampionship" in wanted) and datetime.now().year == 2026:
         ctx=_austin_2026_context()
         # ESPN's pre-event summary endpoints return 404. Load the published
@@ -493,6 +528,7 @@ def weather_dot(sev):
 def attach_tee_weather(d,ctx,weather):
     x=d.copy()
     x.attrs["has_cut"]=ctx.get("has_cut",True)
+    x.attrs["single_start_wave"]=ctx.get("single_start_wave",False)
     timezone=ctx.get("timezone") or weather.attrs.get("timezone") or "UTC"
     x["R1 Tee"]="—"; x["R2 Tee"]="—"; x["Wave"]="TBD"; x["Weather"]="⚪ TBD"; x["Weather Edge"]=0.0
     for i,row in x.iterrows():
@@ -516,7 +552,9 @@ def attach_tee_weather(d,ctx,weather):
             r2=next((dt for rnd,dt in parsed if rnd==2),None)
             r1_mins=r1.hour*60+r1.minute
             r2_mins=(r2.hour*60+r2.minute) if r2 is not None else None
-            if r2_mins is not None and abs(r1_mins-r2_mins)>=120:
+            if ctx.get("single_start_wave"):
+                x.at[i,"Wave"]="Single"
+            elif r2_mins is not None and abs(r1_mins-r2_mins)>=120:
                 x.at[i,"Wave"]="AM" if r1_mins<r2_mins else "PM"
             else:
                 x.at[i,"Wave"]="AM" if r1_mins<12*60 else "PM"
@@ -696,14 +734,17 @@ if market_snapshot:
     st.caption(f"Win odds: {priced}/{len(golfers)} active golfers · {market_snapshot['source']} "
                f"snapshot dated {market_snapshot['odds_as_of']} · Checked {market_snapshot['checked_on']}. "
                "Odds are shown to 1; blank means no verified price in this snapshot.")
-    with st.expander("Course & field notes",expanded=False):
-        st.markdown("**Fazio Canyons · Par 72 · 7,451 yards**  \n"
-                    "November 12–15 · 120-player field · Cut after 36 holes: low 65 and ties.  \n"
-                    "Inaugural event: no previous tournament course history.")
-        st.write("Withdrawals are excluded from this CSV: Benjamin James, Michael Kim, Beau Hossler and Tom Hoge. "
-                 "Monday qualifiers William Sides, Thomas Rosenmueller, Frankie Harris and Nick Hardy are included.")
-        st.markdown("[PGA TOUR field updates](https://pgatourmedia.pgatourhq.com/tours/2026/pgatour/austinchampionship) · "
-                    f"[Odds source]({market_snapshot['source_url']})")
+    if "heroworldchallenge" in _norm_name(event):
+        st.caption("Albany · December 3–6 · 20 golfers · 72 holes · No cut. Odds are a dated snapshot, not live.")
+    else:
+        with st.expander("Course & field notes",expanded=False):
+            st.markdown("**Fazio Canyons · Par 72 · 7,451 yards**  \n"
+                        "November 12–15 · 120-player field · Cut after 36 holes: low 65 and ties.  \n"
+                        "Inaugural event: no previous tournament course history.")
+            st.write("Withdrawals are excluded from this CSV: Benjamin James, Michael Kim, Beau Hossler and Tom Hoge. "
+                     "Monday qualifiers William Sides, Thomas Rosenmueller, Frankie Harris and Nick Hardy are included.")
+            st.markdown("[PGA TOUR field updates](https://pgatourmedia.pgatourhq.com/tours/2026/pgatour/austinchampionship) · "
+                        f"[Odds source]({market_snapshot['source_url']})")
 if "worldwidetechnologychampionship" in _norm_name(event):
     st.caption("Field update Nov 3: Adam Schenk and Aldrich Potgieter withdrew. "
                "Both are excluded from the default pool; replacements Will Gordon and Harry Higgs are included.")
@@ -736,7 +777,11 @@ tee_ready=bool(ctx.get("tee_times"))
 tee_matches=int(((golfers["R1 Tee"]!="—") & (golfers["R2 Tee"]!="—")).sum())
 wcols=st.columns([2,2,2])
 wcols[0].info(f"📍 {course_label}" + (f" · {ctx.get('location')}" if ctx.get("location") else ""))
-if tee_ready:
+if tee_ready and ctx.get("single_start_wave"):
+    r1_matches=int((golfers["R1 Tee"]!="—").sum())
+    wcols[1].info(f"✅ R1: {r1_matches}/{len(golfers)} · R1/R2: {tee_matches}/{len(golfers)} · Later rounds pending")
+    st.caption("One continuous starting sheet; AM/PM wave constraints are not applicable.")
+elif tee_ready:
     wcols[1].info(f"✅ R1/R2 tee times: {tee_matches}/{len(golfers)} DK golfers · {ctx.get('tee_source','ESPN')}")
 else:
     wcols[1].info("⏳ Tee times not loaded")
@@ -756,7 +801,7 @@ if weather_ready and {"AM","PM"}.issubset(set(golfers["Wave"])):
     dot="🟢" if gap<.5 else ("🟡" if gap<1.25 else ("🟠" if gap<2.25 else "🔴"))
     wcols[2].info(f"{dot} Wave edge: {leader} +{gap:.2f} sim pts")
 elif weather_ready:
-    wcols[2].info("🌤️ Hourly weather loaded · single morning wave")
+    wcols[2].info("🌤️ Hourly weather loaded · single starting wave")
 elif tee_ready:
     wcols[2].info("⚪ Hourly weather unavailable · sim weather edge is neutral")
 else:
@@ -766,7 +811,7 @@ if ctx.get("round_dates"):
     cut_label = "Cut event" if ctx.get("has_cut", True) else "No-cut event"
     st.caption(f"{start_date} through {end_date} · {cut_label} · Tee times/weather in {ctx.get('timezone_label', 'course local time')}")
     if ctx.get("tee_url"):
-        st.markdown(f"[Published R1/R2 tee sheet]({ctx['tee_url']})")
+        st.markdown(f"[Tournament tee sheet]({ctx['tee_url']})")
 if ctx.get("forecast_summary"):
     st.info("🌦️ " + ctx["forecast_summary"])
     st.caption(f"PGA TOUR forecast issued {ctx['forecast_as_of']} · [Official forecast]({ctx['forecast_url']}). Golfer weather edges use the latest Open-Meteo hourly forecast when available.")
@@ -799,6 +844,8 @@ _, preview_cut=simulate_golfers(golfers,1,0)
 editor["Proj DK"]=np.round(expected_points(golfers,salary_baseline(golfers),preview_cut),1)
 editor["Value"]=np.round(editor["Proj DK"]/(editor["Salary"]/1000),2)
 editor["Make Cut %"]=np.round(preview_cut*100,1)
+if not golfers.attrs.get("has_cut",True):
+    st.info("No-cut scoring: all golfers are modeled over four rounds. Cut metrics are 100% by design; withdrawals are not modeled.")
 st.caption("Proj DK, Value, Make Cut % and pOwn% are NUKE estimates. Salary is the starting point; "
            "verified outright odds add a small market adjustment. Odds-implied win chances include sportsbook margin. "
            "DK FPPG is not used. Click a column heading to sort.")
@@ -860,16 +907,18 @@ with st.sidebar:
                          help="Maximum share of portfolio lineups that may contain the same 3-golfer combination.")
     with st.expander("🌦️ Wave ranges",expanded=False):
         st.caption("Wave limits for the next simulation. After running, edit the current portfolio's wave mix in the results section. 0–100 leaves a type open; 0 max excludes it.")
-        if set(golfers["Wave"])=={"AM"}:
+        if ctx.get("single_start_wave"):
+            st.caption("One continuous tee sheet. AM/PM limits are disabled.")
+        elif set(golfers["Wave"])=={"AM"}:
             st.caption("All golfers start in the morning this week. Every lineup is 6A / 0P.")
         wave_table=pd.DataFrame({"Wave":[f"{am}A / {6-am}P" for am in range(6,-1,-1)],
                                  "Min %":[0]*7,"Max %":[100]*7})
         wave_edit=st.data_editor(wave_table,hide_index=True,use_container_width=True,
-            height=282,key="pga_wave_range_editor",disabled=["Wave"],
+            height=282,key="pga_wave_range_editor",disabled=True if ctx.get("single_start_wave") else ["Wave"],
             column_config={"Wave":st.column_config.TextColumn("AM / PM",width="small"),
                 "Min %":st.column_config.NumberColumn("Min %",min_value=0,max_value=100,step=1,required=True),
                 "Max %":st.column_config.NumberColumn("Max %",min_value=0,max_value=100,step=1,required=True)})
-    wave_ranges={6-i:(r["Min %"],r["Max %"]) for i,r in wave_edit.iterrows()}
+    wave_ranges={} if ctx.get("single_start_wave") else {6-i:(r["Min %"],r["Max %"]) for i,r in wave_edit.iterrows()}
     field_size=st.number_input("Contest field size",2,1000000,2378,1,key="pga_field")
     entry_fee=st.number_input("Entry fee ($)",0.0,10000.0,3.0,1.0,key="pga_fee")
     first_prize=st.number_input("1st prize ($)",0.0,10000000.0,600.0,100.0,key="pga_first")
@@ -941,7 +990,7 @@ if "pga_results" in st.session_state:
     a,b,c,d=st.columns(4)
     settings=st.session_state["pga_run_settings"]
     a.metric("Candidates",len(results)); b.metric("Portfolio",len(portfolio)); c.metric("Universes",f"{settings['universes']:,}"); d.metric("Seed",seed)
-    wave_note="Wave constraints validated." if settings["wave_active"] else "Wave stacks are pending tee times."
+    wave_note="Single starting wave; AM/PM limits not applicable." if golfers.attrs.get("single_start_wave") else ("Wave constraints validated." if settings["wave_active"] else "Wave stacks are pending tee times.")
     st.success(f"Complete portfolio: {len(portfolio)} unique lineups. Golfer, pair/triple and minimum-use constraints validated. {wave_note}")
     with st.expander("Wave stacks · portfolio mix & limits",expanded=True):
         wave_mix=wave_stack_summary(results,cands,golfers,portfolio,settings.get("wave_ranges",{}))

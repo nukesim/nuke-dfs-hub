@@ -38,6 +38,9 @@ def load_csv(src):
     # The latest fight is normally the main event. This slate also has a five-round co-main.
     extra_five=(d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026",regex=False)) | (d["Fight"].eq("Amosov@Machado Garry") & d["Game Info"].str.contains("12/05/2026", regex=False))
     d["Rounds"]=np.where(d["_start"].eq(d["_start"].max())|extra_five,5,3)
+    # Main event is Fight 1; count backward toward the opening bout.
+    fight_order=d.groupby("Fight")["_start"].max().sort_values(ascending=False,kind="stable",na_position="last")
+    d["Fight #"]=d["Fight"].map({fight: i+1 for i,fight in enumerate(fight_order.index)}).astype(int)
     return d
 
 
@@ -558,7 +561,7 @@ with st.expander("🧠 Large-field GPP construction baked into NUKE",expanded=Fa
     st.caption("Moneylines use verified current-card market inputs when available. Finish %, pOwn%, projections and tournament outputs remain estimates.")
 
 st.subheader("🥋 Fighter Pool")
-ed=fighters[["ID","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"]].copy()
+ed=fighters[["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"]].copy()
 ed.insert(0,"In",True); ed.insert(1,"Lock",False); ed["Boost %"]=0; ed["Min %"]=0; ed["Max %"]=100
 prefs=st.session_state.get("mma_prefs",{})
 for i,row in ed.iterrows():
@@ -570,8 +573,8 @@ if b1.button("✅ ADD ALL",use_container_width=True): st.session_state["mma_bulk
 if b2.button("🚫 REMOVE ALL",use_container_width=True): st.session_state["mma_bulk"]=False; st.session_state.pop("mma_editor",None); st.rerun()
 if "mma_bulk" in st.session_state: ed["In"]=bool(st.session_state.pop("mma_bulk"))
 edited=st.data_editor(ed,hide_index=True,use_container_width=True,height=520,column_order=[c for c in ed.columns if c!="ID"],
-    disabled=["ID","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"],
-    column_config={"In":st.column_config.CheckboxColumn("In"),"Lock":st.column_config.CheckboxColumn("🔒 Lock"),
+    disabled=["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"],
+    column_config={"Fight #":st.column_config.NumberColumn("Fight #",format="%d",width="small",help="1 = main event; higher numbers are earlier bouts."),"In":st.column_config.CheckboxColumn("In"),"Lock":st.column_config.CheckboxColumn("🔒 Lock"),
     "Salary":st.column_config.NumberColumn("Salary",format="$%d"),"Moneyline":st.column_config.NumberColumn("Odds",format="%+d"),
     "pOwn%":st.column_config.NumberColumn("pOwn%",format="%.1f%%"),
     "Win %":st.column_config.NumberColumn("Win %",format="%.1f%%"),

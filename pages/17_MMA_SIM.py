@@ -323,8 +323,10 @@ def enrich_live_context(d,refresh_token=0):
     return x
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def field_ownership(salaries, fights, projections, wins, finishes, rounds):
-    """Model marginal roster percentages from weighted legal six-fighter lineups."""
+def field_ownership(salaries, fights, projections, wins, finishes, rounds, contest):
+    """Contest-specific marginal roster percentages from weighted legal six-fighter lineups."""
+    if contest not in ("single_entry", "150_max"):
+        raise ValueError("Unknown MMA ownership contest format")
     sal=np.asarray(salaries,dtype=float)
     n=len(sal)
     if n<6: return np.zeros(n)
@@ -337,10 +339,19 @@ def field_ownership(salaries, fights, projections, wins, finishes, rounds):
         return np.clip((a-a.mean())/(a.std()+1e-9),-3,3)
     p=np.asarray(projections,dtype=float)
     value=p/np.maximum(sal/1000,0.1)
-    # Temper overlapping signals; price constrains construction rather than directly boosting chalk.
-    log_pop=.30*z(p)+.20*z(value)+.16*z(wins)+.13*z(finishes)+.35*(np.asarray(rounds)==5)
-    total=np.zeros(n,dtype=float)
-    denom=0.0
+    # Behavioral priors, not measured ownership. SE concentrates on consensus value;
+    # MME mixes core builds with broader upside and diversification-oriented builds.
+    pz,vz,wz,fz=z(p),z(value),z(wins),z(finishes)
+    five=(np.asarray(rounds)==5).astype(float)
+    if contest=="single_entry":
+        profiles=[(.90,.45*pz+.30*vz+.24*wz+.10*fz+.52*five,100,550),
+                  (.10,.25*pz+.22*vz+.14*wz+.18*fz+.28*five,800,1250)]
+    else:
+        profiles=[(.55,.30*pz+.20*vz+.16*wz+.16*fz+.30*five,200,800),
+                  (.30,.16*pz+.14*vz+.06*wz+.25*fz+.23*five,650,1250),
+                  (.15,.06*pz+.08*vz+.02*wz+.17*fz+.12*five,1300,1750)]
+    total=np.zeros((len(profiles),n),dtype=float)
+    denom=np.zeros(len(profiles),dtype=float)
     combs=itertools.combinations(range(n),6)
     while True:
         batch=list(itertools.islice(combs,32768))
@@ -351,12 +362,16 @@ def field_ownership(salaries, fights, projections, wins, finishes, rounds):
         legal=(spent<=50000)&(spent>0)&np.all(np.diff(sorted_fights,axis=1)!=0,axis=1)
         if not legal.any(): continue
         idx=idx[legal]; left=50000-spent[legal]
-        # Near-cap builds dominate; a broader tail represents different field construction styles.
-        spend_weight=.82*np.exp(-.5*((left-200)/750)**2)+.18*np.exp(-.5*((left-1100)/1800)**2)
-        weight=np.exp(log_pop[idx].sum(axis=1))*spend_weight
-        denom+=weight.sum()
-        total+=np.bincount(idx.ravel(),weights=np.repeat(weight,6),minlength=n)
-    return 100*total/denom if denom>0 else np.zeros(n)
+        for k,(_,log_pop,center,spread) in enumerate(profiles):
+            spend_weight=np.exp(-.5*((left-center)/spread)**2)
+            weight=np.exp(log_pop[idx].sum(axis=1))*spend_weight
+            denom[k]+=weight.sum()
+            total[k]+=np.bincount(idx.ravel(),weights=np.repeat(weight,6),minlength=n)
+    valid=denom>0
+    if not valid.any(): return np.zeros(n)
+    # Normalize each field segment before mixing so weights are actual field shares.
+    mix=np.asarray([profile[0] for profile in profiles],dtype=float)[valid]
+    return 100*np.average(total[valid]/denom[valid,None],axis=0,weights=mix)
 
 def model(d):
     sal=d["Salary"].to_numpy(float)
@@ -396,7 +411,7 @@ def model(d):
     proj=win*(82+43*finish+9*five)+(1-win)*(33+8*five)+style_pts
 
     # Marginal field ownership from cap-feasible, distinct-fight lineups.
-    own=field_ownership(sal,d["Fight"].astype(str).to_numpy(),proj,win,finish,d["Rounds"].to_numpy())
+    own=field_ownership(sal,d["Fight"].astype(str).to_numpy(),proj,win,finish,d["Rounds"].to_numpy(),contest="150_max")
     return win,finish,proj,own
 
 def simulate_card(d,n,seed):
@@ -596,7 +611,7 @@ with st.expander("🧠 Large-field GPP construction baked into NUKE",expanded=Fa
     st.caption("Moneylines use verified current-card market inputs when available. Finish %, pOwn%, projections and tournament outputs remain estimates.")
 
 st.subheader("🥋 Fighter Pool")
-st.caption("pOwn%: estimated legal-lineup field shares, including salary-cap construction, projection value and five-round demand. Default total: 600%. Not observed contest ownership.")
+st.caption("150-max pOwn%: a diversified field mixture of core, upside and broader portfolio builds. Default total: 600%. Contest-specific model estimate, not observed ownership.")
 ed=fighters[["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"]].copy()
 ed.insert(0,"In",True); ed.insert(1,"Lock",False); ed["Boost %"]=0; ed["Min %"]=0; ed["Max %"]=100
 prefs=st.session_state.get("mma_prefs",{})

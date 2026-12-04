@@ -530,6 +530,9 @@ def portfolio(results,cands,d,n,max_exp,min_unique,pmax,pmin,excluded=None,locke
     if len(records)<n:
         raise ValueError(f"Only {len(records)} eligible distinct candidates remain for {n} requested lineups.")
     counts={p:0 for p in lower}; picked=[]; chosen=set()
+    overlap_size=7-int(min_unique)
+    overlap_keys=[tuple(itertools.combinations(pids,overlap_size)) for _,pids in records]
+    used_overlap=set()
     # Fast path: prioritize minimum deficits while reserving enough slots to meet them.
     for slot in range(n):
         remaining=n-slot-1
@@ -537,14 +540,14 @@ def portfolio(results,cands,d,n,max_exp,min_unique,pmax,pmin,excluded=None,locke
         best=None; bestv=-np.inf
         for j,(row,pids) in enumerate(records):
             if j in chosen or not forced.issubset(pids) or any(counts[p]>=upper[p] for p in pids): continue
-            if any(len(set(pids).intersection(records[k][1]))>6-min_unique for k in picked): continue
+            if any(key in used_overlap for key in overlap_keys[j]): continue
             gain=sum(max(0,lower[p]-counts[p]) for p in pids)
             deficit=sum(max(0,lower[p]-counts[p]) for p in lower)-sum(counts[p]<lower[p] for p in pids)
             if deficit>6*remaining: continue
             v=float(row["NUKE Score"])+2.0*gain
             if v>bestv: bestv=v; best=j
         if best is None: break
-        picked.append(best); chosen.add(best)
+        picked.append(best); chosen.add(best); used_overlap.update(overlap_keys[best])
         for p in records[best][1]: counts[p]+=1
     def valid(selection):
         if len(selection)!=n or len(set(selection))!=n: return False
@@ -679,15 +682,25 @@ st.subheader("🥋 Fighter Pool")
 st.caption("150-max pOwn%: a diversified field mixture of core, upside and broader portfolio builds. Default total: 600%. Contest-specific model estimate, not observed ownership.")
 ed=fighters[["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"]].copy()
 ed.insert(0,"In",True); ed.insert(1,"Lock",False); ed["Boost %"]=0; ed["Min %"]=0; ed["Max %"]=100
+# Keep the editor input stable between edits; Streamlit tracks changes by row position.
 prefs=st.session_state.get("mma_prefs",{})
-for i,row in ed.iterrows():
-    p=prefs.get(str(int(row["ID"])),{})
-    for c in ["In","Lock","Boost %","Min %","Max %"]:
-        if c in p: ed.at[i,c]=p[c]
 b1,b2=st.columns(2)
-if b1.button("✅ ADD ALL",use_container_width=True): st.session_state["mma_bulk"]=True; st.session_state.pop("mma_editor",None); st.rerun()
-if b2.button("🚫 REMOVE ALL",use_container_width=True): st.session_state["mma_bulk"]=False; st.session_state.pop("mma_editor",None); st.rerun()
-if "mma_bulk" in st.session_state: ed["In"]=bool(st.session_state.pop("mma_bulk"))
+bulk=None
+if b1.button("✅ ADD ALL",use_container_width=True): bulk=True
+if b2.button("🚫 REMOVE ALL",use_container_width=True): bulk=False
+editor_token=(slate_key,refresh_token)
+if bulk is not None or st.session_state.get("mma_editor_token")!=editor_token or "mma_editor_base" not in st.session_state:
+    for i,row in ed.iterrows():
+        p=prefs.get(str(int(row["ID"])),{})
+        for c in ["In","Lock","Boost %","Min %","Max %"]:
+            if c in p: ed.at[i,c]=p[c]
+    if bulk is not None:
+        ed["In"]=bulk
+        if not bulk: ed["Lock"]=False
+    st.session_state["mma_editor_base"]=ed.copy(deep=True)
+    st.session_state["mma_editor_token"]=editor_token
+    st.session_state["mma_editor_revision"]=int(st.session_state.get("mma_editor_revision",0))+1
+ed=st.session_state["mma_editor_base"].copy(deep=True)
 edited=st.data_editor(ed,hide_index=True,use_container_width=True,height=520,column_order=[c for c in ed.columns if c!="ID"],
     disabled=["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","SLpM","TD Avg","Sub Avg","Rounds","Fight"],
     column_config={"Fight #":st.column_config.NumberColumn("Fight #",format="%d",width="small",help="1 = main event; higher numbers are earlier bouts."),"In":st.column_config.CheckboxColumn("In"),"Lock":st.column_config.CheckboxColumn("🔒 Lock"),
@@ -697,7 +710,7 @@ edited=st.data_editor(ed,hide_index=True,use_container_width=True,height=520,col
     "Finish %":st.column_config.NumberColumn("Finish %",format="%.1f%%"),"Projection":st.column_config.NumberColumn("Proj",format="%.1f"),
     "Boost %":st.column_config.NumberColumn("Boost %",min_value=-50,max_value=100,step=5),
     "Min %":st.column_config.NumberColumn("Min %",min_value=0,max_value=100,step=5),
-    "Max %":st.column_config.NumberColumn("Max %",min_value=0,max_value=100,step=5)},key="mma_editor")
+    "Max %":st.column_config.NumberColumn("Max %",min_value=0,max_value=100,step=5)},key=f"mma_editor_v2_{st.session_state['mma_editor_revision']}")
 st.session_state["mma_prefs"]={str(int(r["ID"])):{"In":bool(r["In"]),"Lock":bool(r["Lock"]),"Boost %":float(r["Boost %"]),"Min %":float(r["Min %"]),"Max %":float(r["Max %"])} for _,r in edited.iterrows()}
 
 with st.sidebar:

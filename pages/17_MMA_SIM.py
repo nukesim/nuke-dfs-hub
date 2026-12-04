@@ -494,33 +494,98 @@ def evaluate(cands,sims,d,field_size,seed):
     r["NUKE Score"]=score
     return r.sort_values("NUKE Score",ascending=False).reset_index(drop=True)
 
-def portfolio(results,cands,d,n,max_exp,min_unique,pmax,pmin):
-    ids=d["ID"].astype(int).to_numpy(); global_lim=max(1,int(np.ceil(n*max_exp/100)))
-    counts={int(p):0 for p in ids}; picked=[]; used=set()
+def exposure_bounds(d,n,max_exp,pmax,pmin,excluded,locked):
+    import math
+    lower={}; upper={}; errors=[]
+    for _,row in d.iterrows():
+        pid=int(row["ID"]); name=str(row["Name"])
+        low=math.ceil(n*float(pmin.get(pid,0))/100-1e-9)
+        high=math.floor(n*min(float(max_exp),float(pmax.get(pid,100)))/100+1e-9)
+        if pid in excluded:
+            high=0
+        if pid in locked:
+            low=n
+        if low>high:
+            errors.append(f"{name}: minimum {low} lineups exceeds maximum {high}.")
+        lower[pid]=low; upper[pid]=high
+    if sum(lower.values())>6*n:
+        errors.append("Combined minimum exposures exceed six roster slots per lineup.")
+    if sum(upper.values())<6*n:
+        errors.append("Combined maximum exposures cannot fill six roster slots per lineup.")
+    if errors: raise ValueError(" ".join(errors))
+    return lower,upper
+
+def portfolio(results,cands,d,n,max_exp,min_unique,pmax,pmin,excluded=None,locked=None):
+    from scipy.optimize import milp, Bounds, LinearConstraint
+    from scipy.sparse import coo_matrix
+    excluded=set(excluded or ()); locked=set(locked or ())
+    lower,upper=exposure_bounds(d,n,max_exp,pmax,pmin,excluded,locked)
+    ids=d["ID"].astype(int).to_numpy()
+    records=[]; seen=set()
+    for _,row in results.iterrows():
+        pids=tuple(sorted(int(ids[i]) for i in cands[int(row["_candidate"])]["idx"]))
+        if len(set(pids))!=6 or any(upper[p]==0 for p in pids) or not locked.issubset(pids) or pids in seen:
+            continue
+        seen.add(pids); records.append((row,pids))
+    if len(records)<n:
+        raise ValueError(f"Only {len(records)} eligible distinct candidates remain for {n} requested lineups.")
+    counts={p:0 for p in lower}; picked=[]; chosen=set()
+    # Fast path: prioritize minimum deficits while reserving enough slots to meet them.
     for slot in range(n):
-        best=None; bestv=-1e18
-        for ri,row in results.iterrows():
-            if ri in used: continue
-            c=cands[int(row["_candidate"])]; pids=[int(ids[i]) for i in c["idx"]]
-            bad=False
-            for p in pids:
-                indiv=int(np.ceil(n*pmax.get(p,100)/100))
-                if counts[p]>=min(global_lim,indiv): bad=True; break
-            if bad: continue
-            if any(len(set(pids)-set(prev))<min_unique for prev in picked): continue
-            bonus=sum(1.25*max(0,int(np.ceil(n*pmin.get(p,0)/100))-counts[p]) for p in pids)
-            v=float(row["NUKE Score"])+bonus
-            if v>bestv: bestv=v; best=(ri,pids,row)
+        remaining=n-slot-1
+        forced={p for p in lower if lower[p]-counts[p]>remaining}
+        best=None; bestv=-np.inf
+        for j,(row,pids) in enumerate(records):
+            if j in chosen or not forced.issubset(pids) or any(counts[p]>=upper[p] for p in pids): continue
+            if any(len(set(pids).intersection(records[k][1]))>6-min_unique for k in picked): continue
+            gain=sum(max(0,lower[p]-counts[p]) for p in pids)
+            deficit=sum(max(0,lower[p]-counts[p]) for p in lower)-sum(counts[p]<lower[p] for p in pids)
+            if deficit>6*remaining: continue
+            v=float(row["NUKE Score"])+2.0*gain
+            if v>bestv: bestv=v; best=j
         if best is None: break
-        ri,pids,row=best; used.add(ri); picked.append(pids)
-        for p in pids: counts[p]+=1
-    out=[]
-    for pids in picked:
-        ps=set(pids)
-        for _,row in results.iterrows():
-            c=cands[int(row["_candidate"])]
-            if set(int(ids[i]) for i in c["idx"])==ps: out.append(row); break
-    return pd.DataFrame(out).reset_index(drop=True)
+        picked.append(best); chosen.add(best)
+        for p in records[best][1]: counts[p]+=1
+    def valid(selection):
+        if len(selection)!=n or len(set(selection))!=n: return False
+        actual={p:0 for p in lower}
+        for j in selection:
+            for p in records[j][1]: actual[p]+=1
+        if any(not lower[p]<=actual[p]<=upper[p] for p in actual): return False
+        overlap=7-int(min_unique)
+        seen_subsets=set()
+        for j in selection:
+            for subset in itertools.combinations(records[j][1],overlap):
+                if subset in seen_subsets: return False
+                seen_subsets.add(subset)
+        return True
+    if not valid(picked):
+        # Exact binary feasibility/score optimization over the evaluated candidates.
+        # Two lineups sharing any (7-min_unique)-fighter subset violate uniqueness.
+        rr=[]; cc=[]; vv=[]; lo=[n]; hi=[n]
+        fighter_row={p:i+1 for i,p in enumerate(lower)}
+        lo.extend(lower.values()); hi.extend(upper.values())
+        subsets={}
+        for j,(_,pids) in enumerate(records):
+            rr.append(0); cc.append(j); vv.append(1.)
+            for p in pids:
+                rr.append(fighter_row[p]); cc.append(j); vv.append(1.)
+            for key in itertools.combinations(pids,7-int(min_unique)):
+                subsets.setdefault(key,[]).append(j)
+        for js in subsets.values():
+            if len(js)<2: continue
+            k=len(lo); lo.append(0); hi.append(1)
+            rr.extend([k]*len(js)); cc.extend(js); vv.extend([1.]*len(js))
+        mat=coo_matrix((vv,(rr,cc)),shape=(len(lo),len(records))).tocsc()
+        obj=-np.array([float(row["NUKE Score"]) for row,_ in records])
+        solution=milp(obj,integrality=np.ones(len(records)),bounds=Bounds(0,1),
+                      constraints=LinearConstraint(mat,np.asarray(lo),np.asarray(hi)),
+                      options={"time_limit":30.0,"mip_rel_gap":0.02})
+        picked=[] if solution.x is None else np.flatnonzero(solution.x>.5).tolist()
+        if not valid(picked):
+            detail="No feasible portfolio exists in the evaluated candidates." if solution.status==2 else "No fully valid portfolio was found within the solver limit."
+            raise ValueError(detail+" Increase candidate count or relax exposure, salary or uniqueness rules.")
+    return pd.DataFrame([records[j][0] for j in picked]).sort_values("NUKE Score",ascending=False).reset_index(drop=True)
 
 def lineup_csv(port,cands,d):
     rows=[]
@@ -647,12 +712,27 @@ with st.sidebar:
     no_same=st.checkbox("No fighters from same fight",value=True)
     field_size=st.number_input("Contest field size",100,100000,10000,100)
 
+# A saved result is valid only for the exact current controls.
+rule_key=(slate_key,tuple(sorted((int(r["ID"]),bool(r["In"]),bool(r["Lock"]),float(r["Boost %"]),float(r["Min %"]),float(r["Max %"])) for _,r in edited.iterrows())),
+          int(n_cand),int(n_sim),int(n_port),int(min_sal),int(max_sal),float(max_exp),int(min_unique),bool(no_same),int(field_size))
+if st.session_state.get("mma_result_rules")!=rule_key and "mma_results" in st.session_state:
+    st.session_state.pop("mma_results",None)
+    st.info("Fighter pool or simulation rules changed. Run the sim again to build a new valid portfolio.")
+st.caption("Min/Max % control your actual portfolio exposure, not projected field ownership. Max rounds down; min rounds up. Excluded fighters receive zero exposure.")
 if min_sal>max_sal: st.error("Minimum salary cannot exceed maximum salary."); st.stop()
 
 if st.button("☢️ RUN MMA GPP SIM",type="primary",use_container_width=True):
     excluded=set(edited.loc[~edited["In"],"ID"].astype(int))
     locked=set(edited.loc[edited["In"]&edited["Lock"],"ID"].astype(int))
+    st.session_state.pop("mma_results",None)
+    if bool((~edited["In"] & edited["Lock"]).any()): st.error("An excluded fighter is still locked. Unlock or include that fighter."); st.stop()
     if len(locked)>6: st.error("You can lock at most 6 fighters."); st.stop()
+    pmax=dict(zip(edited["ID"].astype(int),edited["Max %"].astype(float))); pmin=dict(zip(edited["ID"].astype(int),edited["Min %"].astype(float)))
+    try:
+        lower,upper=exposure_bounds(fighters,int(n_port),float(max_exp),pmax,pmin,excluded,locked)
+    except ValueError as exc:
+        st.error(str(exc)); st.stop()
+    excluded.update(p for p,cap in upper.items() if cap==0)
     seed=int(np.random.default_rng().integers(1,2_000_000_000))
     with st.status("🥊 Simulating the MMA card...",expanded=True) as status:
         st.write("Enumerating legal GPP builds...")
@@ -666,16 +746,20 @@ if st.button("☢️ RUN MMA GPP SIM",type="primary",use_container_width=True):
             if abs(b)>1e-9 and p in idcol: sims[:,idcol[p]]*=1+b/100
         st.write("Calculating optimal rate, tournament win rate and leverage...")
         results=evaluate(cands,sims,fighters,int(field_size),seed)
-        pmax=dict(zip(edited["ID"].astype(int),edited["Max %"].astype(float))); pmin=dict(zip(edited["ID"].astype(int),edited["Min %"].astype(float)))
-        port=portfolio(results,cands,fighters,int(n_port),float(max_exp),int(min_unique),pmax,pmin)
+        try:
+            port=portfolio(results,cands,fighters,int(n_port),float(max_exp),int(min_unique),pmax,pmin,excluded,locked)
+        except ValueError as exc:
+            status.update(label="No valid portfolio",state="error")
+            st.error(str(exc)); st.stop()
         st.session_state["mma_results"]=(results,cands,port,fighters,int(n_sim))
+        st.session_state["mma_result_rules"]=rule_key
         status.update(label=f"✅ MMA SIM complete — {len(cands):,} candidates evaluated",state="complete",expanded=False)
 
 if "mma_results" in st.session_state:
     results,cands,port,rf,n_sim=st.session_state["mma_results"]
     st.divider(); st.header("🏆 NUKE MMA GPP Portfolio")
     a,b,c=st.columns(3); a.metric("Candidates",len(results)); b.metric("Portfolio",len(port)); c.metric("Card Sims",f"{n_sim:,}")
-    if len(port)<int(n_port): st.warning(f"Built {len(port)} of {int(n_port)} requested lineups because exposure/uniqueness settings became too tight.")
+    st.success(f"All {len(port)} lineups passed the current pool, exposure and uniqueness constraints.")
     show=[]
     for rank,r in port.reset_index(drop=True).iterrows():
         cnd=cands[int(r["_candidate"])]; names=" · ".join(rf.iloc[list(cnd["idx"])]["Name"].astype(str))
@@ -692,6 +776,7 @@ if "mma_results" in st.session_state:
         pid=int(f["ID"]); used=0
         for _,r in port.iterrows():
             if pid in [int(rf.iloc[i]["ID"]) for i in cands[int(r["_candidate"])]["idx"]]: used+=1
-        if used: rows.append({"Fighter":f["Name"],"Exposure %":round(used/max(1,len(port))*100,1),"pOwn%":float(f["pOwn%"]),"Win %":float(f["Win %"]),"Finish %":float(f["Finish %"])})
+        setting=edited.loc[edited["ID"].astype(int)==pid].iloc[0]
+        rows.append({"Fighter":f["Name"],"Lineups":used,"Exposure %":round(used/max(1,len(port))*100,2),"In Pool":bool(setting["In"]),"Min %":float(setting["Min %"]),"Max %":min(float(max_exp),float(setting["Max %"])) if setting["In"] else 0.0,"pOwn%":float(f["pOwn%"]),"Win %":float(f["Win %"]),"Finish %":float(f["Finish %"])})
     if rows: st.dataframe(pd.DataFrame(rows).sort_values("Exposure %",ascending=False),hide_index=True,use_container_width=True)
     st.caption("Simulation and ownership outputs are estimates and do not guarantee contest results.")

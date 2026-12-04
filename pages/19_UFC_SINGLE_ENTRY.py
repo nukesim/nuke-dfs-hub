@@ -119,7 +119,7 @@ def load_dk_csv(upload):
         format="%m/%d/%Y %I:%M%p", errors="coerce"
     )
     # October 24, 2026 has two five-round fights, including the Yan/Dvalishvili co-main.
-    extra_five = (d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026", regex=False))
+    extra_five = (d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026", regex=False)) | (d["Fight"].eq("Amosov@Machado Garry") & d["Game Info"].str.contains("12/05/2026", regex=False))
     d["Rounds"] = np.where(start.eq(start.max()) | extra_five, 5, 3)
     return d[["ID", "Name", "Opp", "Salary", "Moneyline", "Rounds", "Fight", "DK_ID", "Game Info"]]
 

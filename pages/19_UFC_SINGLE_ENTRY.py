@@ -121,7 +121,10 @@ def load_dk_csv(upload):
     # October 24, 2026 has two five-round fights, including the Yan/Dvalishvili co-main.
     extra_five = (d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026", regex=False)) | (d["Fight"].eq("Amosov@Machado Garry") & d["Game Info"].str.contains("12/05/2026", regex=False))
     d["Rounds"] = np.where(start.eq(start.max()) | extra_five, 5, 3)
-    return d[["ID", "Name", "Opp", "Salary", "Moneyline", "Rounds", "Fight", "DK_ID", "Game Info"]]
+    # Main event is Fight 1; count backward toward the opening bout.
+    fight_order = start.groupby(d["Fight"]).max().sort_values(ascending=False, kind="stable", na_position="last")
+    d["Fight #"] = d["Fight"].map({fight: i+1 for i, fight in enumerate(fight_order.index)}).astype(int)
+    return d[["ID", "Fight #", "Name", "Opp", "Salary", "Moneyline", "Rounds", "Fight", "DK_ID", "Game Info"]]
 
 @st.cache_data(ttl=21600, show_spinner=False)
 def fetch_stats(name, refresh_nonce=0):
@@ -471,7 +474,7 @@ with st.spinner("Pulling live fighter style rates..."):
 fighters = build_model(fighters)
 
 # User-editable market inputs.
-editor = fighters[["ID","Name","Opp","Salary","Moneyline","pOwn%","Finish %","Win %","Projection","Ceiling","SE Rating","Fight"]].copy()
+editor = fighters[["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Finish %","Win %","Projection","Ceiling","SE Rating","Fight"]].copy()
 editor.insert(0, "In", True)
 editor.insert(1, "Lock", False)
 prefs = st.session_state.get("ufc_se_prefs", {})
@@ -509,7 +512,7 @@ for i, r in ranked.iterrows():
       <div style="display:flex;justify-content:space-between;gap:8px">
         <div>
           <div class="f-rank">#{rank} · {tier}</div>
-          <div class="f-name">{r['Name']}</div>
+          <div class="f-name">Fight {int(r['Fight #'])} · {r['Name']}</div>
         </div>
         <div style="text-align:right">
           <div class="f-score">{r['SE Rating']:.0f}</div>
@@ -528,9 +531,10 @@ for i, r in ranked.iterrows():
 with st.expander("⚙️ Fighter Pool + ownership / finish overrides", expanded=False):
     edited = st.data_editor(
         editor, hide_index=True, use_container_width=True, height=620,
-        column_order=["In","Lock","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","Ceiling","SE Rating","Fight"],
-        disabled=["ID","Name","Opp","Salary","Win %","Projection","Ceiling","SE Rating","Fight"],
+        column_order=["In","Lock","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Win %","Finish %","Projection","Ceiling","SE Rating","Fight"],
+        disabled=["ID","Fight #","Name","Opp","Salary","Win %","Projection","Ceiling","SE Rating","Fight"],
         column_config={
+            "Fight #": st.column_config.NumberColumn("Fight #", format="%d", width="small", help="1 = main event; higher numbers are earlier bouts."),
             "In": st.column_config.CheckboxColumn("In"),
             "Lock": st.column_config.CheckboxColumn("🔒"),
             "Salary": st.column_config.NumberColumn("Salary", format="$%d"),

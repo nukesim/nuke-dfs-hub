@@ -202,6 +202,42 @@ def zfill(series):
     sd = np.std(a)
     return (a - np.mean(a)) / (sd + 1e-9)
 
+@st.cache_data(show_spinner=False, max_entries=32)
+def field_ownership(salaries, fights, projections, wins, finishes, rounds):
+    """Model marginal roster percentages from weighted legal six-fighter lineups."""
+    sal=np.asarray(salaries,dtype=float)
+    n=len(sal)
+    if n<6: return np.zeros(n)
+    fight_codes=np.unique(np.asarray(fights,dtype=str),return_inverse=True)[1]
+    def z(a):
+        a=np.asarray(a,dtype=float)
+        finite=np.isfinite(a)
+        if not finite.any(): return np.zeros(n)
+        a=np.where(finite,a,np.median(a[finite]))
+        return np.clip((a-a.mean())/(a.std()+1e-9),-3,3)
+    p=np.asarray(projections,dtype=float)
+    value=p/np.maximum(sal/1000,0.1)
+    # Temper overlapping signals; price constrains construction rather than directly boosting chalk.
+    log_pop=.30*z(p)+.20*z(value)+.16*z(wins)+.13*z(finishes)+.35*(np.asarray(rounds)==5)
+    total=np.zeros(n,dtype=float)
+    denom=0.0
+    combs=itertools.combinations(range(n),6)
+    while True:
+        batch=list(itertools.islice(combs,32768))
+        if not batch: break
+        idx=np.asarray(batch,dtype=np.int32)
+        spent=sal[idx].sum(axis=1)
+        sorted_fights=np.sort(fight_codes[idx],axis=1)
+        legal=(spent<=50000)&(spent>0)&np.all(np.diff(sorted_fights,axis=1)!=0,axis=1)
+        if not legal.any(): continue
+        idx=idx[legal]; left=50000-spent[legal]
+        # Near-cap builds dominate; a broader tail represents different field construction styles.
+        spend_weight=.82*np.exp(-.5*((left-200)/750)**2)+.18*np.exp(-.5*((left-1100)/1800)**2)
+        weight=np.exp(log_pop[idx].sum(axis=1))*spend_weight
+        denom+=weight.sum()
+        total+=np.bincount(idx.ravel(),weights=np.repeat(weight,6),minlength=n)
+    return 100*total/denom if denom>0 else np.zeros(n)
+
 def build_model(d):
     x = d.copy().reset_index(drop=True)
     win = fair_win_probs(x)
@@ -227,11 +263,8 @@ def build_model(d):
     mean = win * (finish*finish_pts + (1-finish)*decision_win_pts) + (1-win)*lose_pts
     ceiling = mean + 40*finish + 13*np.maximum(activity, 0) + 8*five
 
-    # Ownership model: 600 total roster percentage across a six-fighter field.
-    salz = (x["Salary"].to_numpy(float) - x["Salary"].mean()) / (x["Salary"].std() + 1e-9)
-    mz = (mean - mean.mean()) / (mean.std() + 1e-9)
-    raw = np.exp(np.clip(.55*salz + .65*mz + .45*(win-.5)*2 + .20*finish, -2.6, 2.6))
-    own = raw / raw.sum() * 600.0
+    # Marginal field ownership from cap-feasible, distinct-fight lineups.
+    own = field_ownership(x["Salary"].to_numpy(float), x["Fight"].astype(str).to_numpy(), mean, win, finish, x["Rounds"].to_numpy())
 
     ownz = (own-own.mean())/(own.std()+1e-9)
     value = mean / np.maximum(x["Salary"].to_numpy(float)/1000.0, .1)
@@ -477,7 +510,14 @@ fighters = build_model(fighters)
 editor = fighters[["ID","Fight #","Name","Opp","Salary","Moneyline","pOwn%","Finish %","Win %","Projection","Ceiling","SE Rating","Fight"]].copy()
 editor.insert(0, "In", True)
 editor.insert(1, "Lock", False)
-prefs = st.session_state.get("ufc_se_prefs", {})
+# Migrate inclusion/lock settings only; legacy preferences did not distinguish
+# manual overrides from auto-generated numbers, so those stale values cannot be reused.
+if "ufc_se_prefs_v2" not in st.session_state:
+    st.session_state["ufc_se_prefs_v2"] = {
+        pid: {k: v for k, v in pref.items() if k in ("In", "Lock")}
+        for pid, pref in st.session_state.get("ufc_se_prefs", {}).items()
+    }
+prefs = st.session_state["ufc_se_prefs_v2"]
 for i, r in editor.iterrows():
     p = prefs.get(str(int(r["ID"])), {})
     for c in ["In","Lock","pOwn%","Finish %","Moneyline"]:
@@ -498,7 +538,7 @@ if st.button("🔄 Refresh fighter data", use_container_width=False):
 # Rank cards
 ranked = fighters.sort_values("SE Rating", ascending=False).reset_index(drop=True)
 st.subheader("🔥 Fighter Target Board")
-st.caption("This is the pool-building view. Rank 1 = strongest single-entry target after salary, win equity, finish ceiling, value and projected ownership.")
+st.caption("This is the pool-building view. Rank 1 = strongest single-entry target after salary, win equity, finish ceiling, value and projected ownership. pOwn% is modeled from legal $50K lineups; default total is 600%, not observed ownership.")
 cols = st.columns(4)
 for i, r in ranked.iterrows():
     rank = i+1
@@ -539,23 +579,30 @@ with st.expander("⚙️ Fighter Pool + ownership / finish overrides", expanded=
             "Lock": st.column_config.CheckboxColumn("🔒"),
             "Salary": st.column_config.NumberColumn("Salary", format="$%d"),
             "Moneyline": st.column_config.NumberColumn("Odds", step=5),
-            "pOwn%": st.column_config.NumberColumn("Own %", min_value=0.1, max_value=95.0, step=1.0, format="%.1f"),
+            "pOwn%": st.column_config.NumberColumn("Own %", min_value=0.0, max_value=100.0, step=1.0, format="%.1f"),
             "Win %": st.column_config.NumberColumn("Win %", format="%.1f"),
             "Finish %": st.column_config.NumberColumn("Finish %", min_value=1.0, max_value=90.0, step=1.0, format="%.1f"),
             "Projection": st.column_config.NumberColumn("Mean", format="%.1f"),
             "Ceiling": st.column_config.NumberColumn("Ceiling", format="%.1f"),
             "SE Rating": st.column_config.NumberColumn("SE", format="%.0f"),
         },
-        key="ufc_se_editor"
+        key="ufc_se_editor_v2"
     )
 
-st.session_state["ufc_se_prefs"] = {
-    str(int(r["ID"])): {
-        "In": bool(r["In"]), "Lock": bool(r["Lock"]),
-        "pOwn%": float(r["pOwn%"]), "Finish %": float(r["Finish %"]),
-        "Moneyline": float(r["Moneyline"]) if pd.notna(r["Moneyline"]) else np.nan,
-    } for _, r in edited.iterrows()
-}
+# Persist only intentional numeric changes, not automatically calculated defaults.
+auto = fighters.set_index("ID")
+saved_prefs = {}
+for _, r in edited.iterrows():
+    pid = int(r["ID"])
+    pref = {"In": bool(r["In"]), "Lock": bool(r["Lock"])}
+    for c in ("pOwn%", "Finish %", "Moneyline"):
+        observed, default = r[c], auto.loc[pid, c]
+        if pd.isna(observed) and pd.isna(default):
+            continue
+        if pd.isna(observed) or pd.isna(default) or not np.isclose(float(observed), float(default), atol=.05, rtol=0):
+            pref[c] = float(observed) if pd.notna(observed) else np.nan
+    saved_prefs[str(pid)] = pref
+st.session_state["ufc_se_prefs_v2"] = saved_prefs
 
 # Rebuild model from editable odds, then preserve user's ownership / finish overrides.
 base = fighters.drop(columns=["Win %","Finish %","Projection","Ceiling","pOwn%","Value","SE Rating"], errors="ignore")
@@ -566,9 +613,10 @@ for i, r in base.iterrows():
 modeled = build_model(base)
 for i, r in modeled.iterrows():
     er = edited.loc[edited["Name"] == r["Name"]]
-    if len(er):
-        modeled.at[i, "pOwn%"] = float(er.iloc[0]["pOwn%"])
-        modeled.at[i, "Finish %"] = float(er.iloc[0]["Finish %"])
+    pref = saved_prefs.get(str(int(r["ID"])), {})
+    for c in ("pOwn%", "Finish %"):
+        if c in pref and pd.notna(pref[c]):
+            modeled.at[i, c] = float(pref[c])
 fighters = modeled
 
 st.markdown("### 🧠 What the single-entry engine is optimizing")

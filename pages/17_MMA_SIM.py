@@ -36,7 +36,7 @@ def load_csv(src):
     raw=d["Game Info"].astype(str).str.extract(r"(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}[AP]M)")[0]
     d["_start"]=pd.to_datetime(raw,format="%m/%d/%Y %I:%M%p",errors="coerce")
     # The latest fight is normally the main event. This slate also has a five-round co-main.
-    extra_five=(d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026",regex=False))
+    extra_five=(d["Fight"].eq("Dvalishvili@Yan") & d["Game Info"].str.contains("10/24/2026",regex=False)) | (d["Fight"].eq("Amosov@Machado Garry") & d["Game Info"].str.contains("12/05/2026", regex=False))
     d["Rounds"]=np.where(d["_start"].eq(d["_start"].max())|extra_five,5,3)
     return d
 

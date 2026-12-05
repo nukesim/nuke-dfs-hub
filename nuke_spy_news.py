@@ -6,6 +6,7 @@ import pandas as pd
 import requests
 
 ALIASES={"JAX":"JAC","WSH":"WAS","LAR":"LA","LV":"LV","LAC":"LAC"}
+ESPN_TEAMS=dict(zip(map(str,[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33,34]),"ATL BUF CHI CIN CLE DAL DEN DET GB TEN IND KC LV LA MIA MIN NE NO NYG NYJ PHI ARI PIT LAC SF SEA TB WAS CAR JAC BAL HOU".split()))
 def team_key(x): return ALIASES.get(str(x).upper(),str(x).upper())
 def name_key(x): return re.sub(r"[^a-z0-9]","",str(x).lower())
 def status_key(x):
@@ -22,12 +23,13 @@ def fetch_injuries():
         for group in groups:
             team=group.get("team",{})
             if not isinstance(team,dict): team={}
-            abbr=team.get("abbreviation") or group.get("abbreviation")
+            abbr=team.get("abbreviation") or group.get("abbreviation") or ESPN_TEAMS.get(str(team.get("id") or group.get("id")))
             for injury in group.get("injuries",[]):
                 athlete=injury.get("athlete",{})
                 name=athlete.get("displayName") or athlete.get("fullName")
                 t=abbr or (athlete.get("team") or {}).get("abbreviation")
                 status=status_key(injury.get("status"))
+                if not status: status=status_key((injury.get("type") or {}).get("description"))
                 if name and t and status in RED|YELLOW|{"ACTIVE","HEALTHY"}:
                     rows[(team_key(t),name_key(name))]=(status,injury.get("date",""))
         if not rows: return {}, "Live injury feed returned no usable team/player records"
@@ -61,12 +63,11 @@ def annotate(p,slate_date,live):
             slate=pd.Timestamp(slate_date,tz="UTC")
             if pd.notna(dt) and slate-pd.Timedelta(days=6)<=dt<=slate+pd.Timedelta(days=1):
                 status=latest; source="ESPN injury feed"
-        if bool(row._asdict().get("Auto_Exclude",False)): pass
         statuses.append(status); sources.append(source)
     out["SPY Status"]=statuses; out["SPY Source"]=sources
     # Preserve explicit exclusions from the shared feed, but a newer live ACTIVE
     # designation can supersede them. The shared feed never promotes a starter.
-    red=out["SPY Status"].isin(RED)|(out["Auto Exclude"] & ~out["SPY Status"].isin(["ACTIVE","HEALTHY"]))
+    red=out["SPY Status"].isin(RED)|(out["Auto Exclude"] & out["SPY Source"].eq("DK salary CSV"))
     out["SPY Excluded"]=red
     return out,depth
 def starter_options(p,depth):

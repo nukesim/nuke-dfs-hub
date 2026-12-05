@@ -27,7 +27,7 @@ st.markdown("""
 .spy-sub{font-size:13px;color:#a3b1c8}
 .spy-card{background:#101722;color:#edf2fa;border:1px solid #354157;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums;margin-bottom:6px;}
 .spy-card-top{padding:12px 13px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c3648}
-.spy-scoreline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 13px;background:#182337;border-bottom:1px solid #354157}.spy-scoreline b{font-size:29px;line-height:1;letter-spacing:-1px}.spy-scoreline small{display:block;font-size:10px;letter-spacing:.5px;color:#a9b8cb}.spy-grade{font-size:24px;font-weight:800}.spy-breakdown{font-size:10px;color:#a9b8cb;padding:8px 12px;border-bottom:1px solid #354157;line-height:1.6}.spy-rank{font-size:15px;font-weight:800}.spy-fit{font-size:12px;font-weight:750;color:#86e7b3;background:#15392e;border-radius:5px;padding:4px 7px}
+.spy-scoreline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 13px;background:#182337;border-bottom:1px solid #354157}.spy-scoreline b{font-size:29px;line-height:1;letter-spacing:-1px}.spy-scoreline small{display:block;font-size:10px;letter-spacing:.5px;color:#a9b8cb}.spy-grade{font-size:24px;font-weight:800}.spy-breakdown{padding:10px 12px;border-bottom:1px solid #354157;background:#111a28}.spy-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.spy-metric-tile{padding:8px 9px;border:1px solid #354157;border-left:3px solid var(--tone);border-radius:7px;background:#1a2435;min-width:0}.spy-metric-tile .spy-metric-label{display:block;color:#c1cddd;font-size:11px;font-weight:700;line-height:1.25}.spy-metric-tile .spy-metric-value{display:block;color:var(--tone);font-size:21px;line-height:1.2;font-weight:850;letter-spacing:-.4px;margin:3px 0;white-space:nowrap}.spy-metric-tile .spy-metric-detail{display:block;color:#d0dae8;font-size:12px;line-height:1.35}.spy-metric-tile .spy-metric-detail strong{color:var(--tone);font-size:13px;font-weight:800}.spy-metric-tile .spy-metric-bar{height:4px;border-radius:3px;background:#354157;margin-top:7px;overflow:hidden}.spy-metric-tile .spy-metric-bar i{height:100%;display:block;background:var(--tone);border-radius:3px}.spy-riskline{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.spy-riskline span{font-size:11px;font-weight:750;border:1px solid #354157;border-radius:4px;padding:4px 6px;background:#1a2435}.spy-scale{font-size:12px;color:inherit;line-height:1.6;margin:5px 0 12px}.spy-scale strong{font-weight:750}.spy-rank{font-size:15px;font-weight:800}.spy-fit{font-size:12px;font-weight:750;color:#86e7b3;background:#15392e;border-radius:5px;padding:4px 7px}
 .spy-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:12px 10px;background:#151f2e;border-bottom:1px solid #2c3648;}
 .spy-metrics div{min-width:0;text-align:center}.spy-metrics b{display:block;font-size:18px;letter-spacing:-.6px;white-space:nowrap}
 .spy-metrics small{display:block;font-size:10px;color:#a9b8cb;text-transform:uppercase;letter-spacing:.3px}
@@ -224,6 +224,37 @@ with st.expander("How the SPY Score works"):
     st.caption("Grades compare to the same fixed sample, not the displayed cards. Only a bounded subset of possible lineups is searched. The upside and ownership metrics are heuristics, not calibrated probabilities.")
 if notes and q!=-1: st.caption(notes[0])
 st.markdown('<div class="spy-legend"><span style="color:#4fbda8;font-weight:700">■</span> QB stack &nbsp; <span style="color:#ad9beb;font-weight:700">■</span> Bring-back &nbsp; <span style="color:#c79a32;font-weight:700">■</span> Under 5% ownership</div>',unsafe_allow_html=True)
+def metric_color(percentile):
+    if percentile>=85: return "#72e8a7","Elite"
+    if percentile>=65: return "#b1e88d","Strong"
+    if percentile>=40: return "#f2d66b","Middle"
+    if percentile>=20: return "#ffb36b","Low"
+    return "#ff8b91","Weak"
+
+def metric_tile(label,value,detail,percentile,health=None):
+    tone,tier=metric_color(percentile)
+    if health is not None:
+        # Health is also an absolute safety signal: a questionable player should
+        # not look green just because other lineups have even more injuries.
+        tone,tier=("#72e8a7","Clear") if health==100 else ("#f2d66b","Caution") if health>=85 else ("#ffb36b","Risk") if health>=55 else ("#ff8b91","High risk")
+    return (f'<div class="spy-metric-tile" style="--tone:{tone}"><span class="spy-metric-label">{label}</span>'
+            f'<span class="spy-metric-value">{value}</span><span class="spy-metric-detail"><strong>{detail}</strong><br>{tier} · P{percentile:.0f}</span>'
+            f'<div class="spy-metric-bar"><i style="width:{max(0,min(100,percentile)):.1f}%"></i></div></div>')
+
+def metric_breakdown(row):
+    tiles=[
+        metric_tile("UPSIDE PROXY",f'{row["Upside"]:.1f} pts',f'Upside score {row["Upside score"]:.0f}/100',row["Upside percentile"]),
+        metric_tile("PROJECTION",f'{row["Projection"]:.1f} pts',f'Points score {row["Projection score"]:.0f}/100',row["Projection percentile"]),
+        metric_tile("OWNERSHIP LEVERAGE",f'{row["Ownership score"]:.0f}/100','Rarity score',row["Ownership percentile"]),
+        metric_tile("HEALTH",f'{row["Availability score"]:.0f}/100','Availability score',row["Availability percentile"],health=row["Availability score"]),
+    ]
+    risk=[]
+    for label,value in [("Questionable",row["Questionable"]),("Doubtful",row["Doubtful"]),("DST conflicts",row["DST conflicts"])]:
+        tone="#72e8a7" if value==0 else "#f2d66b" if label=="Questionable" else "#ff8b91"
+        risk.append(f'<span style="color:{tone}">{label}: {value}</span>')
+    return '<div class="spy-breakdown"><div class="spy-metric-grid">'+''.join(tiles)+'</div><div class="spy-riskline">'+''.join(risk)+'</div></div>'
+
+st.markdown('<div class="spy-scale"><strong>Metric ranks:</strong> P = percentile against the same slate-wide sample. <strong style="color:#72e8a7">Green ≥85</strong> · <strong style="color:#b1e88d">Light green ≥65</strong> · <strong style="color:#f2d66b">Yellow ≥40</strong> · <strong style="color:#ffb36b">Orange ≥20</strong> · <strong style="color:#ff8b91">Red &lt;20</strong>. Health colors reflect absolute injury risk.</div>',unsafe_allow_html=True)
 def card(rank,row):
     ids=row["_indices"]
     qb=p.iloc[int(row["_qb"])]
@@ -233,7 +264,7 @@ def card(rank,row):
     color="#86e7b3" if row["Grade"] in ("A+","A","B+") else "#f1c779" if row["Grade"] in ("B","C") else "#a9b8cb"
     parts=[f'<div class="spy-card"><div class="spy-card-top"><span class="spy-rank">{rank:02d} · {escape(str(qb.Name))}</span><span class="spy-fit">9/9 PASS</span></div>',
         f'<div class="spy-scoreline"><div><small>SPY SCORE / 100</small><b style="color:{color}">{row["SPY Score"]:.1f}</b></div><div class="spy-grade" style="color:{color}">{row["Grade"]}<small>{row["Slate percentile"]:.0f}th percentile</small></div></div>',
-        f'<div class="spy-breakdown">Upside proxy {row["Upside"]:.1f} pts · Q {row["Questionable"]} / D {row["Doubtful"]} · DST conflicts {row["DST conflicts"]}<br>Upside {row["Upside score"]:.0f} · Pts {row["Projection score"]:.0f} · Own {row["Ownership score"]:.0f} · Health {row["Availability score"]:.0f}</div>',
+        metric_breakdown(row),
         f'<div class="spy-metrics"><div><b>{row["Projection"]:.1f}</b><small>Points</small></div><div><b>{row["Ownership %"]:.1f}%</b><small>Own sum</small></div><div><b>${row["Salary"]:,}</b><small>Salary</small></div></div>',
         '<div class="spy-row spy-colhead"><span>POS</span><span>PLAYER</span><span class="spy-num">SAL</span><span class="spy-num">PTS</span><span class="spy-num">OWN</span></div>']
     for slot,ref in zip(ANALYSIS_ROSTER_HEADERS,refs):

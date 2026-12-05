@@ -49,3 +49,26 @@ def test_score_aware_solver_preserves_nine_rules():
     assert result, note
     assert check(p,0,result[0])[0] and all(check(p,0,result[0])[1])
     assert not build(p,0,count=1,fades=[3])[0]
+
+
+def test_metric_percentiles_use_common_reference_and_direction():
+    from nuke_spy_rating import midrank_percentile
+    p=roster()
+    ids=tuple(range(9))
+    ref=reference(p,[ids])
+    base=rate(p,ids,ref)
+    assert base["Upside percentile"]==50
+    assert base["Projection percentile"]==50
+    assert base["Ownership percentile"]==50
+    assert base["Availability percentile"]==50
+    improved=p.copy()
+    improved["Proj"]+=2
+    improved["Ceil"]+=2
+    improved["Own"]*=.8
+    improved.loc[0,"SPY Status"]="QUESTIONABLE"
+    score=rate(improved,ids,ref)
+    assert score["Upside percentile"]==100
+    assert score["Projection percentile"]==100
+    assert score["Ownership percentile"]==100
+    assert score["Availability percentile"]==0
+    assert midrank_percentile(100,[100]*20)==50

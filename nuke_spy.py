@@ -35,8 +35,9 @@ def check(p,q,ids):
 def build(p,q,count=20,locks=(),fades=(),seed=26):
     n=len(p); pos=p.Position.to_numpy(); own=p.Own.to_numpy(float)
     same,opp,partners,bring,low=masks(p,q)
-    if own[q]>=10 or partners.sum()<2 or not bring.any():
-        return [], "QB or eligible stack does not satisfy the rules."
+    if own[q]>=10: return [], "QB ownership is 10% or higher."
+    if partners.sum()<2: return [], f"Only {int(partners.sum())} qualifying QB teammates; two required."
+    if not bring.any(): return [], "No qualifying opposing WR or TE."
     lo=np.zeros(n); hi=np.ones(n)
     hi[(pos=="QB")|(same&(pos=="RB"))|(opp&(pos=="DST"))]=0
     hi[same&np.isin(pos,["WR","TE"])&~partners]=0
@@ -61,7 +62,9 @@ def build(p,q,count=20,locks=(),fades=(),seed=26):
         sol=milp(-obj,integrality=np.ones(n),bounds=Bounds(lo,hi),
             constraints=LinearConstraint(np.array(rows),lower,upper),
             options={"time_limit":.55,"mip_rel_gap":.025})
-        if sol.x is None: return results,"Search exhausted or timed out; no rules relaxed."
+        if sol.x is None:
+            if sol.status==2: return results,"No further lineup satisfies all nine rules with these inputs." if results else "No lineup satisfies all nine rules with these inputs."
+            return results,"Search reached its time limit without finding another verified lineup."
         ids=tuple(map(int,np.flatnonzero(sol.x>.5)))
         legal,passed=check(p,q,ids)
         if not legal or not all(passed) or not set(locks).issubset(ids) or set(fades).intersection(ids):

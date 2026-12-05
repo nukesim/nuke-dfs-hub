@@ -1,5 +1,7 @@
 """Strict nine-rule DK classic lineup search."""
 import numpy as np
+from time import perf_counter
+from nuke_spy_rating import WEIGHTS, DST_CONFLICT_PENALTY
 from scipy.optimize import milp, Bounds, LinearConstraint
 
 RULES = ("QB under 10% owned", "Exactly two qualifying QB teammates",
@@ -32,40 +34,75 @@ def check(p,q,ids):
         own[q]>=5 or (partners&(own>=5))[ids].any(),
         not (opp&(pos=="DST"))[ids].any(), 49000<salary<=50000)
 
-def build(p,q,count=20,locks=(),fades=(),seed=26):
+def build(p,q,count=20,locks=(),fades=(),seed=26,rating_ref=None,time_budget=3.0):
     n=len(p); pos=p.Position.to_numpy(); own=p.Own.to_numpy(float)
     same,opp,partners,bring,low=masks(p,q)
     if own[q]>=10: return [], "QB ownership is 10% or higher."
     if partners.sum()<2: return [], f"Only {int(partners.sum())} qualifying QB teammates; two required."
     if not bring.any(): return [], "No qualifying opposing WR or TE."
-    lo=np.zeros(n); hi=np.ones(n)
-    hi[(pos=="QB")|(same&(pos=="RB"))|(opp&(pos=="DST"))]=0
-    hi[same&np.isin(pos,["WR","TE"])&~partners]=0
+    dst=np.flatnonzero((pos=="DST")&~opp)
+    nv=n+len(dst)
+    lo=np.zeros(nv); hi=np.r_[np.ones(n),np.full(len(dst),8.)]
+    hi[:n][(pos=="QB")|(same&(pos=="RB"))|(opp&(pos=="DST"))]=0
+    hi[:n][same&np.isin(pos,["WR","TE"])&~partners]=0
     hi[q]=lo[q]=1
     for i in fades: hi[i]=0
     for i in locks: lo[i]=1
     if (lo>hi).any(): return [], "A lock conflicts with the QB or rules."
     rows=[]; lower=[]; upper=[]
     def add(v,a,b):
-        rows.append(np.asarray(v,dtype=float)); lower.append(a); upper.append(b)
+        v=np.asarray(v,dtype=float)
+        if len(v)==n: v=np.pad(v,(0,nv-n))
+        rows.append(v); lower.append(a); upper.append(b)
     add(np.ones(n),9,9)
     for k,a,b in (("QB",1,1),("RB",2,3),("WR",3,4),("TE",1,2),("DST",1,1)):
         add(pos==k,a,b)
     add(p.Salary,49001,50000); add(partners,2,2); add(bring,1,np.inf)
     add(low,0,1); add(own,100,np.inf)
     if own[q]<5: add(partners&(own>=5),1,np.inf)
+    # Continuous auxiliaries count offensive opponents only when that DST is selected.
+    # z >= number of opposing offensive players - 8 * (1 - DST selected).
+    teams=p.Team.to_numpy(); games=p.Game.to_numpy()
+    for j,i in enumerate(dst):
+        v=np.zeros(nv)
+        v[:n]=(games==games[i])&(teams!=teams[i])&(pos!="DST")&(games[i]!="")
+        v[i]=8
+        v[n+j]=-1
+        add(v,-np.inf,8)
     rng=np.random.default_rng(seed)
-    base=p.Proj.to_numpy(float)+.20*(p.Ceil.to_numpy(float)-p.Proj.to_numpy(float))
-    results=[]
+    mu=p.Proj.to_numpy(float)
+    sigma=np.maximum(1.,(p.Ceil.to_numpy(float)-mu)/1.645)
+    # First-order approximation to correlated upside and the score's logistic
+    # components. The fixed-QB covariance term favors compatible pass catchers.
+    rho=np.where(partners,.35,np.where(bring,.15,0.))
+    sigma_total=max(1.,3*float(np.median(sigma)))
+    upside=mu+2.326*(sigma*sigma+2*rho*sigma[q]*sigma)/(2*sigma_total)
+    logown=np.log(np.clip(own/100,.005,.995))
+    status=p.get("SPY Status",p.get("Status"))
+    status=status.fillna("").astype(str).str.upper().to_numpy() if status is not None else np.full(n,"")
+    injury=np.where(np.isin(status,["Q","QUESTIONABLE"]),1.5,np.where(np.isin(status,["D","DOUBTFUL"]),4.5,0.))
+    ref=rating_ref or {"Projection":(0,4.),"Upside":(0,5.),"Log ownership":(0,1.)}
+    a=WEIGHTS["Projection"]/100/ref["Projection"][1]
+    b=WEIGHTS["Upside"]/100/ref["Upside"][1]
+    c=WEIGHTS["Ownership"]/100/ref["Log ownership"][1]
+    integrality=np.r_[np.ones(n),np.zeros(len(dst))]
+    results=[]; start=perf_counter()
     for k in range(int(count)):
-        obj=base if k==0 else base+rng.normal(0,1.3,n)
-        sol=milp(-obj,integrality=np.ones(n),bounds=Bounds(lo,hi),
+        remaining=time_budget-(perf_counter()-start)
+        if k and remaining<=0: return results,"Candidate search reached its time budget."
+        # Cycle scoring/leverage tradeoffs to explore distinct constructions,
+        # then apply the full nonlinear score to all verified candidates.
+        tilt=[1.,.65,1.45,1.9,.35][k%5]
+        obj=(a*mu+b*upside-c*tilt*logown-injury/25)/(a+b)
+        if k: obj=obj+rng.normal(0,.85,n)
+        obj=np.r_[obj,np.full(len(dst),-DST_CONFLICT_PENALTY/25/(a+b))]
+        sol=milp(-obj,integrality=integrality,bounds=Bounds(lo,hi),
             constraints=LinearConstraint(np.array(rows),lower,upper),
-            options={"time_limit":.55,"mip_rel_gap":.025})
+            options={"time_limit":min(.55,max(.05,remaining)),"mip_rel_gap":.02})
         if sol.x is None:
             if sol.status==2: return results,"No further lineup satisfies all nine rules with these inputs." if results else "No lineup satisfies all nine rules with these inputs."
             return results,"Search reached its time limit without finding another verified lineup."
-        ids=tuple(map(int,np.flatnonzero(sol.x>.5)))
+        ids=tuple(map(int,np.flatnonzero(sol.x[:n]>.5)))
         legal,passed=check(p,q,ids)
         if not legal or not all(passed) or not set(locks).issubset(ids) or set(fades).intersection(ids):
             return results,"Solver did not produce a verified candidate."

@@ -23,3 +23,29 @@ def test_correlation_changes_upside_proxy():
     p=roster(); ids=tuple(range(9))
     uncorrelated=p.copy(); uncorrelated["Game"]=[str(i) for i in ids]
     assert features(p,ids)["Upside"]>features(uncorrelated,ids)["Upside"]
+
+def test_percentile_grade_ties_and_top_tail():
+    from nuke_spy_rating import grade_percentile
+    ref={"scores":tuple(range(100))}
+    assert grade_percentile(99,ref)[1]=="A+"
+    assert grade_percentile(90,ref)[1]=="A"
+    assert grade_percentile(50,ref)[1]=="B"
+    assert grade_percentile(5,ref)[1]=="D"
+    assert grade_percentile(50,{"scores":(50,)*100})==(50.,"B")
+
+def test_dst_conflict_lowers_score():
+    p=roster(); ids=tuple(range(9)); ref=reference(p,[ids])
+    conflict=p.copy()
+    conflict.loc[8,"Game"]="EF"
+    assert features(conflict,ids)["DST conflicts"]==2
+    assert rate(conflict,ids,ref)["SPY Score"]<rate(p,ids,ref)["SPY Score"]
+
+def test_score_aware_solver_preserves_nine_rules():
+    from nuke_spy import build, check
+    p=roster()
+    p["Salary"]=[6000,7000,6000,7000,5000,5000,4000,6500,3000]
+    assert p.Salary.sum()==49500
+    result,note=build(p,0,count=1,time_budget=2)
+    assert result, note
+    assert check(p,0,result[0])[0] and all(check(p,0,result[0])[1])
+    assert not build(p,0,count=1,fades=[3])[0]

@@ -139,9 +139,9 @@ def qb_feasibility(p,qbs):
         elif p.at[q,"Own"]<5 and not (partners&(p.Own.to_numpy()>=5)).any():
             reason="QB and all qualifying partners are below 5%"
         else:
-            results,note=build(p,q,count=1)
+            results,note=build(p,q,count=10,time_budget=1.8)
             if results:
-                good.append(q); benchmarks[q]=results[0]; continue
+                good.append(q); benchmarks[q]=results; continue
             reason=note or "No verified lineup found"
         blocked.append({"Quarterback":name,"Reason":reason})
     return good,blocked,benchmarks
@@ -152,8 +152,9 @@ with st.expander(f"Why {len(blocked)} other quarterbacks are not selectable"):
     else: st.caption("Every starting quarterback has at least one verified candidate.")
 if not qs:
     st.warning("No quarterback currently produces a verified nine-rule lineup. Check the modeled estimates or import your own."); st.stop()
-rating_ref=reference(p,list(benchmarks.values()))
-qb_ratings={i:rate(p,ids,rating_ref)["SPY Score"] for i,ids in benchmarks.items()}
+benchmark_lineups=[ids for group in benchmarks.values() for ids in group]
+rating_ref=reference(p,benchmark_lineups)
+qb_ratings={i:max(rate(p,ids,rating_ref)["SPY Score"] for ids in group) for i,group in benchmarks.items()}
 qs=sorted(qs,key=lambda i:-qb_ratings[i])
 def label(i):
     x=p.iloc[i]
@@ -162,7 +163,7 @@ signature=hashlib.sha256(p[["ID","Proj","Own","Ceil","Salary","Game"]].to_csv(in
 def qb_label(i):
     x=p.iloc[i]
     return f"{x.Name} · {x.Team} · {x.Own:.1f}% · {qb_ratings[i]:.0f}" + (" · Q" if x["SPY Status"]=="QUESTIONABLE" else " · D" if x["SPY Status"]=="DOUBTFUL" else "")
-st.caption("Numbers at the end of QB buttons rate the benchmark lineup for that QB, not the player alone.")
+st.caption("Numbers at the end of QB buttons show the best sampled benchmark lineup for that QB, not the player alone.")
 q=st.pills("Quarterback",[-1]+qs,format_func=lambda i:"ALL QBs · compare" if i==-1 else qb_label(i),default=qs[0],selection_mode="single",key=f"spy_q_score_{signature}",label_visibility="collapsed")
 if q is None: st.info("Choose a quarterback to display candidates."); st.stop()
 with st.sidebar.expander("SPY · lock / exclude players"):
@@ -176,11 +177,11 @@ if q!=-1:
     _,_,partner_mask,bring_mask,_=masks(p,q)
     st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
 else:
-    st.caption("All-QB comparison: up to two verified candidates per eligible QB, ranked on the same slate benchmark.")
+    st.caption("All-QB comparison: up to ten baseline candidates per eligible QB, plus targeted searches when refreshed or constrained.")
 @st.cache_data(max_entries=64,show_spinner=False)
-def cached_build(p,q,count,locks,fades,seed):
+def cached_build(p,q,count,locks,fades,seed,rating_ref,budget):
     start=perf_counter()
-    lineups,note=build(p,q,count,locks,fades,seed)
+    lineups,note=build(p,q,count,locks,fades,seed,rating_ref=rating_ref,time_budget=budget)
     return lineups,note,perf_counter()-start
 a,b,c0=st.columns([1.2,1.5,1])
 count=a.segmented_control("Candidates",[6,12,24],default=6,key="spy_card_count",label_visibility="collapsed") or 6
@@ -193,7 +194,13 @@ with st.spinner("Finding rule-compliant candidates…"):
     rows=[]
     notes=[]
     for qi in (qs if q==-1 else [q]):
-        lineups,note,_=cached_build(p,qi,2 if q==-1 else count,tuple(locks),tuple(fades),seed)
+        baseline=benchmarks[qi] if not locks and not fades else []
+        if q==-1 and seed==26 and not locks and not fades:
+            lineups,note=baseline,""
+        else:
+            target=10 if q==-1 else min(48,max(18,count*3))
+            generated,note,_=cached_build(p,qi,target,tuple(locks),tuple(fades),seed,rating_ref,1.8 if q==-1 else 4.0)
+            lineups=list(dict.fromkeys(tuple(sorted(ids)) for ids in baseline+generated))
         if note: notes.append(note)
         for ids in lineups:
             legal,passed=check(p,qi,ids)
@@ -208,12 +215,13 @@ out=pd.DataFrame(rows)
 sort_col,asc={"SPY Score":("SPY Score",False),"Upside":("Upside",False),"Projection":("Projection",False),"Ownership (low first)":("Ownership %",True),"Salary (high first)":("Salary",False)}[sort]
 out=out.sort_values([sort_col,"SPY Score"],ascending=[asc,False]).reset_index(drop=True) if sort_col!="SPY Score" else out.sort_values(["SPY Score","Upside"],ascending=False).reset_index(drop=True)
 total=len(out)
-if q==-1: out=out.head(count)
+out=out.head(count)
 st.markdown(f"**{len(out)} of {total} verified candidates shown** · {elapsed:.2f}s · all pass 9/9 rules")
 with st.expander("How the SPY Score works"):
-    st.write("Relative research score, not a win probability. Higher scores combine correlated upside (40%), projected points (30%), ownership rarity proxy (20%) and injury availability (10%).")
-    st.caption(f"Common slate benchmark: one valid candidate from each of {len(benchmarks)} eligible QBs. Scores are comparable within this slate and estimate set, not across weeks. The upside number is a heuristic, not a measured percentile. Ownership product is not a duplication forecast. Grades: A+ 85+, A 75+, B+ 65+, B 55+, C 45+, otherwise D.")
-    st.caption("All-QB mode samples only two lineups per QB, not every possible lineup. Select an individual QB to explore more candidates.")
+    st.write("Raw score combines correlated upside (40%), projected points (30%), ownership rarity proxy (20%) and injury availability (10%), minus 3 points per offensive player facing the lineup DST. Search uses a score-aware approximation; the full score ranks verified candidates.")
+    st.caption(f"Fixed slate benchmark: {len(rating_ref['scores'])} unique valid candidates across {len(benchmarks)} eligible QBs. Raw score and percentile are distinct. Grades use slate percentiles: A+ 95+, A 85+, B+ 70+, B 40+, C 15+, D otherwise. Ties share a grade. No grade is a win probability.")
+    if len(rating_ref["scores"])<20: st.warning("Small benchmark: relative grades are provisional.")
+    st.caption("Grades compare to the same fixed sample, not the displayed cards. Only a bounded subset of possible lineups is searched. The upside and ownership metrics are heuristics, not calibrated probabilities.")
 if notes and q!=-1: st.caption(notes[0])
 st.markdown('<div class="spy-legend"><span style="color:#4fbda8;font-weight:700">■</span> QB stack &nbsp; <span style="color:#ad9beb;font-weight:700">■</span> Bring-back &nbsp; <span style="color:#c79a32;font-weight:700">■</span> Under 5% ownership</div>',unsafe_allow_html=True)
 def card(rank,row):
@@ -222,10 +230,10 @@ def card(rank,row):
     roster=p.iloc[list(ids)]
     refs=lineup_to_dk_slots(p,ids)
     lookup={f"{x.Name} ({x.ID})":x for x in roster.itertuples(index=False)}
-    color="#86e7b3" if row["SPY Score"]>=65 else "#f1c779" if row["SPY Score"]>=45 else "#a9b8cb"
+    color="#86e7b3" if row["Grade"] in ("A+","A","B+") else "#f1c779" if row["Grade"] in ("B","C") else "#a9b8cb"
     parts=[f'<div class="spy-card"><div class="spy-card-top"><span class="spy-rank">{rank:02d} · {escape(str(qb.Name))}</span><span class="spy-fit">9/9 PASS</span></div>',
-        f'<div class="spy-scoreline"><div><small>SPY SCORE / 100</small><b style="color:{color}">{row["SPY Score"]:.1f}</b></div><div class="spy-grade" style="color:{color}">{row["Grade"]}</div></div>',
-        f'<div class="spy-breakdown">Upside proxy {row["Upside"]:.1f} pts · Q {row["Questionable"]} / D {row["Doubtful"]}<br>Upside {row["Upside score"]:.0f} · Pts {row["Projection score"]:.0f} · Own {row["Ownership score"]:.0f} · Health {row["Availability score"]:.0f}</div>',
+        f'<div class="spy-scoreline"><div><small>SPY SCORE / 100</small><b style="color:{color}">{row["SPY Score"]:.1f}</b></div><div class="spy-grade" style="color:{color}">{row["Grade"]}<small>{row["Slate percentile"]:.0f}th percentile</small></div></div>',
+        f'<div class="spy-breakdown">Upside proxy {row["Upside"]:.1f} pts · Q {row["Questionable"]} / D {row["Doubtful"]} · DST conflicts {row["DST conflicts"]}<br>Upside {row["Upside score"]:.0f} · Pts {row["Projection score"]:.0f} · Own {row["Ownership score"]:.0f} · Health {row["Availability score"]:.0f}</div>',
         f'<div class="spy-metrics"><div><b>{row["Projection"]:.1f}</b><small>Points</small></div><div><b>{row["Ownership %"]:.1f}%</b><small>Own sum</small></div><div><b>${row["Salary"]:,}</b><small>Salary</small></div></div>',
         '<div class="spy-row spy-colhead"><span>POS</span><span>PLAYER</span><span class="spy-num">SAL</span><span class="spy-num">PTS</span><span class="spy-num">OWN</span></div>']
     for slot,ref in zip(ANALYSIS_ROSTER_HEADERS,refs):

@@ -13,6 +13,7 @@ from nuke_availability import availability_status
 from nuke_spy_estimates import estimate_spy
 from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
 from nuke_spy import build, check, masks, RULES
+from nuke_spy_rating import rate, reference, WEIGHTS
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
 
@@ -26,7 +27,7 @@ st.markdown("""
 .spy-sub{font-size:13px;color:#a3b1c8}
 .spy-card{background:#101722;color:#edf2fa;border:1px solid #354157;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums;margin-bottom:6px;}
 .spy-card-top{padding:12px 13px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c3648}
-.spy-rank{font-size:15px;font-weight:800}.spy-fit{font-size:12px;font-weight:750;color:#86e7b3;background:#15392e;border-radius:5px;padding:4px 7px}
+.spy-scoreline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 13px;background:#182337;border-bottom:1px solid #354157}.spy-scoreline b{font-size:29px;line-height:1;letter-spacing:-1px}.spy-scoreline small{display:block;font-size:10px;letter-spacing:.5px;color:#a9b8cb}.spy-grade{font-size:24px;font-weight:800}.spy-breakdown{font-size:10px;color:#a9b8cb;padding:8px 12px;border-bottom:1px solid #354157;line-height:1.6}.spy-rank{font-size:15px;font-weight:800}.spy-fit{font-size:12px;font-weight:750;color:#86e7b3;background:#15392e;border-radius:5px;padding:4px 7px}
 .spy-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:12px 10px;background:#151f2e;border-bottom:1px solid #2c3648;}
 .spy-metrics div{min-width:0;text-align:center}.spy-metrics b{display:block;font-size:18px;letter-spacing:-.6px;white-space:nowrap}
 .spy-metrics small{display:block;font-size:10px;color:#a9b8cb;text-transform:uppercase;letter-spacing:.3px}
@@ -125,7 +126,7 @@ st.subheader("Choose your QB")
 all_qs=p.index[(p.Position=="QB")&p.auto_qb_eligible].tolist()
 @st.cache_data(max_entries=16,show_spinner=False)
 def qb_feasibility(p,qbs):
-    good=[]; blocked=[]
+    good=[]; blocked=[]; benchmarks={}
     for q in qbs:
         _,_,partners,backs,_=masks(p,q)
         name=p.at[q,"Name"]
@@ -140,26 +141,29 @@ def qb_feasibility(p,qbs):
         else:
             results,note=build(p,q,count=1)
             if results:
-                good.append(q); continue
+                good.append(q); benchmarks[q]=results[0]; continue
             reason=note or "No verified lineup found"
         blocked.append({"Quarterback":name,"Reason":reason})
-    return good,blocked
+    return good,blocked,benchmarks
 with st.spinner("Checking which quarterbacks can produce a valid lineup…"):
-    qs,blocked=qb_feasibility(p,tuple(all_qs))
+    qs,blocked,benchmarks=qb_feasibility(p,tuple(all_qs))
 with st.expander(f"Why {len(blocked)} other quarterbacks are not selectable"):
     if blocked: st.dataframe(pd.DataFrame(blocked),hide_index=True,use_container_width=True)
     else: st.caption("Every starting quarterback has at least one verified candidate.")
 if not qs:
     st.warning("No quarterback currently produces a verified nine-rule lineup. Check the modeled estimates or import your own."); st.stop()
-qs=sorted(qs,key=lambda i:-p.at[i,"Proj"])
+rating_ref=reference(p,list(benchmarks.values()))
+qb_ratings={i:rate(p,ids,rating_ref)["SPY Score"] for i,ids in benchmarks.items()}
+qs=sorted(qs,key=lambda i:-qb_ratings[i])
 def label(i):
     x=p.iloc[i]
     return f"{x.Name} · {x.Team} · ${x.Salary:,} · {x.Proj:.1f} pts · {x.Own:.1f}%"
 signature=hashlib.sha256(p[["ID","Proj","Own","Ceil","Salary","Game"]].to_csv(index=False).encode()).hexdigest()[:16]
 def qb_label(i):
     x=p.iloc[i]
-    return f"{x.Name} · {x.Team} · {x.Own:.1f}%" + (" · Q" if x["SPY Status"]=="QUESTIONABLE" else " · D" if x["SPY Status"]=="DOUBTFUL" else "")
-q=st.pills("Quarterback",qs,format_func=qb_label,default=qs[0],selection_mode="single",key=f"spy_q_cards_{signature}",label_visibility="collapsed")
+    return f"{x.Name} · {x.Team} · {x.Own:.1f}% · {qb_ratings[i]:.0f}" + (" · Q" if x["SPY Status"]=="QUESTIONABLE" else " · D" if x["SPY Status"]=="DOUBTFUL" else "")
+st.caption("Numbers at the end of QB buttons rate the benchmark lineup for that QB, not the player alone.")
+q=st.pills("Quarterback",[-1]+qs,format_func=lambda i:"ALL QBs · compare" if i==-1 else qb_label(i),default=qs[0],selection_mode="single",key=f"spy_q_score_{signature}",label_visibility="collapsed")
 if q is None: st.info("Choose a quarterback to display candidates."); st.stop()
 with st.sidebar.expander("SPY · lock / exclude players"):
     options=p.index[p.Position.ne("QB")].tolist()
@@ -167,9 +171,12 @@ with st.sidebar.expander("SPY · lock / exclude players"):
     fades=st.multiselect("Exclude players",options,format_func=label,key=f"spy_fade_{signature}")
 with st.sidebar.expander("SPY · rulebook"):
     for rule in RULES: st.write("✓ "+rule)
-qb=p.iloc[q]
-_,_,partner_mask,bring_mask,_=masks(p,q)
-st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
+if q!=-1:
+    qb=p.iloc[q]
+    _,_,partner_mask,bring_mask,_=masks(p,q)
+    st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
+else:
+    st.caption("All-QB comparison: up to two verified candidates per eligible QB, ranked on the same slate benchmark.")
 @st.cache_data(max_entries=64,show_spinner=False)
 def cached_build(p,q,count,locks,fades,seed):
     start=perf_counter()
@@ -177,34 +184,48 @@ def cached_build(p,q,count,locks,fades,seed):
     return lineups,note,perf_counter()-start
 a,b,c0=st.columns([1.2,1.5,1])
 count=a.segmented_control("Candidates",[6,12,24],default=6,key="spy_card_count",label_visibility="collapsed") or 6
-sort=b.selectbox("Sort candidates",["Projection","Ownership (low first)","Salary (high first)"],label_visibility="collapsed",key="spy_card_sort")
+sort=b.selectbox("Sort candidates",["SPY Score","Upside","Projection","Ownership (low first)","Salary (high first)"],label_visibility="collapsed",key="spy_rating_sort")
 if c0.button("↻ New candidates",use_container_width=True):
     st.session_state["spy_seed"]=st.session_state.get("spy_seed",26)+1
 seed=st.session_state.get("spy_seed",26)
 with st.spinner("Finding rule-compliant candidates…"):
-    lineups,note,elapsed=cached_build(p,q,count,tuple(locks),tuple(fades),seed)
-if not lineups:
-    st.warning(note or "No verified candidates found. Try another QB or remove player locks/exclusions.")
+    start=perf_counter()
+    rows=[]
+    notes=[]
+    for qi in (qs if q==-1 else [q]):
+        lineups,note,_=cached_build(p,qi,2 if q==-1 else count,tuple(locks),tuple(fades),seed)
+        if note: notes.append(note)
+        for ids in lineups:
+            legal,passed=check(p,qi,ids)
+            if not legal or not all(passed): continue
+            x=p.iloc[list(ids)]
+            rows.append({**rate(p,ids,rating_ref),"Salary":int(x.Salary.sum()),"Ownership %":x.Own.sum(),"_indices":ids,"_qb":qi})
+    elapsed=perf_counter()-start
+if not rows:
+    st.warning("No verified candidates found. "+(notes[0] if notes else "Try another QB or remove player locks/exclusions."))
     st.stop()
-rows=[]
-for ids in lineups:
-    x=p.iloc[list(ids)]
-    legal,passed=check(p,q,ids)
-    if legal and all(passed):
-        rows.append({"Projection":x.Proj.sum(),"Salary":int(x.Salary.sum()),"Ownership %":x.Own.sum(),"_indices":ids})
 out=pd.DataFrame(rows)
-if out.empty: st.warning("No verified candidates found."); st.stop()
-sort_col,asc={"Projection":("Projection",False),"Ownership (low first)":("Ownership %",True),"Salary (high first)":("Salary",False)}[sort]
-out=out.sort_values(sort_col,ascending=asc).reset_index(drop=True)
-st.markdown(f"**{len(out)} candidates** · {elapsed:.2f}s search · all pass 9/9 rules")
-if note: st.caption(note)
+sort_col,asc={"SPY Score":("SPY Score",False),"Upside":("Upside",False),"Projection":("Projection",False),"Ownership (low first)":("Ownership %",True),"Salary (high first)":("Salary",False)}[sort]
+out=out.sort_values([sort_col,"SPY Score"],ascending=[asc,False]).reset_index(drop=True) if sort_col!="SPY Score" else out.sort_values(["SPY Score","Upside"],ascending=False).reset_index(drop=True)
+total=len(out)
+if q==-1: out=out.head(count)
+st.markdown(f"**{len(out)} of {total} verified candidates shown** · {elapsed:.2f}s · all pass 9/9 rules")
+with st.expander("How the SPY Score works"):
+    st.write("Relative research score, not a win probability. Higher scores combine correlated upside (40%), projected points (30%), ownership rarity proxy (20%) and injury availability (10%).")
+    st.caption(f"Common slate benchmark: one valid candidate from each of {len(benchmarks)} eligible QBs. Scores are comparable within this slate and estimate set, not across weeks. The upside number is a heuristic, not a measured percentile. Ownership product is not a duplication forecast. Grades: A+ 85+, A 75+, B+ 65+, B 55+, C 45+, otherwise D.")
+    st.caption("All-QB mode samples only two lineups per QB, not every possible lineup. Select an individual QB to explore more candidates.")
+if notes and q!=-1: st.caption(notes[0])
 st.markdown('<div class="spy-legend"><span style="color:#4fbda8;font-weight:700">■</span> QB stack &nbsp; <span style="color:#ad9beb;font-weight:700">■</span> Bring-back &nbsp; <span style="color:#c79a32;font-weight:700">■</span> Under 5% ownership</div>',unsafe_allow_html=True)
 def card(rank,row):
     ids=row["_indices"]
+    qb=p.iloc[int(row["_qb"])]
     roster=p.iloc[list(ids)]
     refs=lineup_to_dk_slots(p,ids)
     lookup={f"{x.Name} ({x.ID})":x for x in roster.itertuples(index=False)}
-    parts=[f'<div class="spy-card"><div class="spy-card-top"><span class="spy-rank">LINEUP {rank:02d}</span><span class="spy-fit">9/9 PASS</span></div>',
+    color="#86e7b3" if row["SPY Score"]>=65 else "#f1c779" if row["SPY Score"]>=45 else "#a9b8cb"
+    parts=[f'<div class="spy-card"><div class="spy-card-top"><span class="spy-rank">{rank:02d} · {escape(str(qb.Name))}</span><span class="spy-fit">9/9 PASS</span></div>',
+        f'<div class="spy-scoreline"><div><small>SPY SCORE / 100</small><b style="color:{color}">{row["SPY Score"]:.1f}</b></div><div class="spy-grade" style="color:{color}">{row["Grade"]}</div></div>',
+        f'<div class="spy-breakdown">Upside proxy {row["Upside"]:.1f} pts · Q {row["Questionable"]} / D {row["Doubtful"]}<br>Upside {row["Upside score"]:.0f} · Pts {row["Projection score"]:.0f} · Own {row["Ownership score"]:.0f} · Health {row["Availability score"]:.0f}</div>',
         f'<div class="spy-metrics"><div><b>{row["Projection"]:.1f}</b><small>Points</small></div><div><b>{row["Ownership %"]:.1f}%</b><small>Own sum</small></div><div><b>${row["Salary"]:,}</b><small>Salary</small></div></div>',
         '<div class="spy-row spy-colhead"><span>POS</span><span>PLAYER</span><span class="spy-num">SAL</span><span class="spy-num">PTS</span><span class="spy-num">OWN</span></div>']
     for slot,ref in zip(ANALYSIS_ROSTER_HEADERS,refs):
@@ -226,4 +247,4 @@ for i,row in out.iterrows():
         st.markdown(card(i+1,row),unsafe_allow_html=True)
         key=hashlib.sha1(str(tuple(sorted(row["_indices"]))).encode()).hexdigest()[:12]
         st.download_button("Export lineup CSV",build_lineup_only_csv(p,out.iloc[[i]]),f"spy_lineup_{i+1}.csv","text/csv",key=f"spy_card_{signature}_{key}",use_container_width=True,on_click="ignore")
-st.caption("All candidates pass the same nine rules using salary/season-average estimates or your overrides. Ownership is not verified SPY-specific data; rule fit is not a win probability.")
+st.caption("All candidates pass the same nine rules using salary/season-average estimates or your overrides. The SPY Score is a relative heuristic, not a probability of winning or an expected payout.")

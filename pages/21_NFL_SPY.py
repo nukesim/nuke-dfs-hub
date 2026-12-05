@@ -10,9 +10,8 @@ from datetime import date, timedelta
 from default_slate import load_default_slate
 from nuke_sim import prepare_slate
 from nuke_availability import availability_status
-from nuke_field import projection_free_player_ownership
-from nuke_football_v21 import simulate_player_matrix_v21
-from nuke_spy import build, check, RULES
+from nuke_spy_estimates import estimate_spy
+from nuke_spy import build, check, masks, RULES
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
 
@@ -62,16 +61,15 @@ try:
 except Exception as e:
     st.error(str(e)); st.stop()
 
-@st.cache_data(ttl=900,show_spinner="Preparing player estimates…")
-def estimates(p):
-    own=projection_free_player_ownership(p)["Field Ownership %"].to_numpy(float)
-    matrix=simulate_player_matrix_v21(p,n_sims=500,seed=26,site="DK")
-    return own,matrix.mean(axis=0),np.percentile(matrix,95,axis=0)
+@st.cache_data(ttl=900,show_spinner=False)
+def estimates(p,raw):
+    return estimate_spy(p,raw)
 
-p["Own"],p["Proj"],p["Ceil"]=estimates(p)
+p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw)
+p["auto_qb_eligible"]=p.groupby(["Team","Position"]).Salary.rank(method="first",ascending=False).eq(1)
 st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · modeled ownership and points")
 with st.sidebar.expander("SPY · projections / ownership"):
-    st.caption("Optional full or partial CSV: ID, Proj, Own (percentage points, e.g. 8.5). All other values remain modeled.")
+    st.caption("Default estimates blend season FPPG, salary and role; ownership is a modeled prior, not SPY-specific. Optional CSV: ID, Proj, Own (percentage points, e.g. 8.5).")
     override=st.file_uploader("Projection / ownership CSV",type="csv",key="spy_override")
     if override is not None:
         try:
@@ -81,15 +79,43 @@ with st.sidebar.expander("SPY · projections / ownership"):
             for col in ["Proj","Own"]:
                 o[col]=pd.to_numeric(o[col],errors="raise")
                 if not np.isfinite(o[col]).all() or (col=="Own" and not o[col].between(0,100).all()): raise ValueError("Invalid estimates.")
+            old_proj=p.Proj.copy()
             for col in ["Proj","Own"]:
                 p[col]=p.ID.map(o.set_index("ID")[col]).fillna(p[col])
+            p["Ceil"]+=p.Proj-old_proj
             st.success(f"Applied {len(o)} player overrides.")
         except Exception as e:
             st.error(str(e)); st.stop()
 st.subheader("Choose your QB")
-qs=p.index[(p.Position=="QB")&(p.Own<10)&p.auto_qb_eligible].tolist()
+all_qs=p.index[(p.Position=="QB")&p.auto_qb_eligible].tolist()
+@st.cache_data(max_entries=16,show_spinner=False)
+def qb_feasibility(p,qbs):
+    good=[]; blocked=[]
+    for q in qbs:
+        _,_,partners,backs,_=masks(p,q)
+        name=p.at[q,"Name"]
+        if p.at[q,"Own"]>=10:
+            reason="QB ownership is 10% or higher"
+        elif partners.sum()<2:
+            reason=f"Only {int(partners.sum())} qualifying stack partners (need 2)"
+        elif not backs.any():
+            reason="No qualifying opposing pass catcher"
+        elif p.at[q,"Own"]<5 and not (partners&(p.Own.to_numpy()>=5)).any():
+            reason="QB and all qualifying partners are below 5%"
+        else:
+            results,note=build(p,q,count=1)
+            if results:
+                good.append(q); continue
+            reason=note or "No verified lineup found"
+        blocked.append({"Quarterback":name,"Reason":reason})
+    return good,blocked
+with st.spinner("Checking which quarterbacks can produce a valid lineup…"):
+    qs,blocked=qb_feasibility(p,tuple(all_qs))
+with st.expander(f"Why {len(blocked)} other quarterbacks are not selectable"):
+    if blocked: st.dataframe(pd.DataFrame(blocked),hide_index=True,use_container_width=True)
+    else: st.caption("Every starting quarterback has at least one verified candidate.")
 if not qs:
-    st.warning("No eligible QB under 10% ownership."); st.stop()
+    st.warning("No quarterback currently produces a verified nine-rule lineup. Check the modeled estimates or import your own."); st.stop()
 qs=sorted(qs,key=lambda i:-p.at[i,"Proj"])
 def label(i):
     x=p.iloc[i]
@@ -107,7 +133,6 @@ with st.sidebar.expander("SPY · lock / exclude players"):
 with st.sidebar.expander("SPY · rulebook"):
     for rule in RULES: st.write("✓ "+rule)
 qb=p.iloc[q]
-from nuke_spy import masks
 _,_,partner_mask,bring_mask,_=masks(p,q)
 st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
 @st.cache_data(max_entries=64,show_spinner=False)
@@ -164,4 +189,4 @@ for i,row in out.iterrows():
         st.markdown(card(i+1,row),unsafe_allow_html=True)
         key=hashlib.sha1(str(tuple(sorted(row["_indices"]))).encode()).hexdigest()[:12]
         st.download_button("Export lineup CSV",build_lineup_only_csv(p,out.iloc[[i]]),f"spy_lineup_{i+1}.csv","text/csv",key=f"spy_card_{signature}_{key}",use_container_width=True,on_click="ignore")
-st.caption("All candidates pass the same nine rules using the displayed estimates. Ownership is not verified SPY-specific data; rule fit is not a win probability.")
+st.caption("All candidates pass the same nine rules using salary/season-average estimates or your overrides. Ownership is not verified SPY-specific data; rule fit is not a win probability.")

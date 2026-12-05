@@ -34,6 +34,7 @@ def render_nav():
 
     with st.sidebar:
         st.page_link("pages/14_NUKE_SIM.py", label="NFL Sim", icon="☢️")
+        st.page_link("pages/21_NFL_SPY.py", label="NFL SPY Builder", icon="🎯")
         st.page_link("pages/20_NBA_SIM.py", label="NBA Sim", icon="🏀")
         st.page_link("pages/13_SHOWDOWN_SIM.py", label="NFL Showdown Sim", icon="⚡")
         st.page_link("pages/15_PGA_SIM.py", label="PGA Sim", icon="⛳")

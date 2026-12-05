@@ -11,6 +11,7 @@ from default_slate import load_default_slate
 from nuke_sim import prepare_slate
 from nuke_availability import availability_status
 from nuke_spy_estimates import estimate_spy
+from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
 from nuke_spy import build, check, masks, RULES
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
@@ -55,7 +56,40 @@ try:
         if not st.checkbox("Use this date intentionally",key=f"spy_confirm_{slate_date}"): st.stop()
     p=prepare_slate(raw,site="DK")
     p,_=availability_status(p)
-    p=p[~p["Auto Exclude"]].reset_index(drop=True)
+    @st.cache_data(ttl=300,show_spinner=False)
+    def live_news():
+        return fetch_injuries()
+    with st.sidebar.expander("SPY · injuries / starting QBs",expanded=True):
+        if st.button("Refresh injury news",key="spy_news_refresh",use_container_width=True):
+            live_news.clear()
+        live,news_note=live_news()
+        st.caption(news_note)
+        exclude_doubtful=st.checkbox("Exclude doubtful players",value=True,key="spy_exclude_doubtful")
+        p,depth=annotate(p,slate_date,live)
+        if not depth:
+            st.warning("No dated QB depth chart for this slate. Review starting QBs manually.")
+        removed=p[p["SPY Excluded"] | (p["SPY Status"].eq("DOUBTFUL") & exclude_doubtful)]
+        p=p.drop(index=removed.index).reset_index(drop=True)
+        if len(removed):
+            st.caption(f"{len(removed)} unavailable/doubtful players removed.")
+        with st.popover("Review excluded players",use_container_width=True):
+            st.dataframe(removed[["Name","Team","Position","SPY Status","SPY Source"]],hide_index=True)
+        qb_ids=[]
+        qb_options=starter_options(p,depth)
+        with st.popover("Review / change starting QBs",use_container_width=True):
+            st.caption("One assumed starter per team. Questionable QBs are not confirmed inactive. Salary-order fallback is unverified.")
+            for team,ids in qb_options.items():
+                default=0
+                if str(slate_date)=="2026-12-06" and team=="ATL" and p.at[ids[0],"SPY Status"] in YELLOW:
+                    default=next((j for j,i in enumerate(ids) if name_key(p.at[i,"Name"])=="andydalton"),0)
+                # Key includes the available options and default, so an inactive
+                # selection cannot persist after a refresh changes the roster.
+                token=hashlib.sha1(str((str(slate_date),team,tuple(p.at[i,"ID"] for i in ids),default)).encode()).hexdigest()[:12]
+                i=st.selectbox(team,ids,index=default,format_func=lambda i:f"{p.at[i,'Name']} · {p.at[i,'SPY Status'] or 'no designation'}",key=f"spy_starter_{token}")
+                qb_ids.append(i)
+        if str(slate_date)=="2026-12-06" and any(name_key(p.at[i,"Name"])=="andydalton" for i in qb_ids):
+            st.caption("ATL: Andy Dalton assumed starter; Penix officially questionable in the weekly report. Switch scenario if needed.")
+        p=p[p.Position.ne("QB") | p.index.isin(qb_ids)].reset_index(drop=True)
     if p.empty or p.ID.duplicated().any() or p.ID.eq("").any():
         raise ValueError("Player IDs must be present and unique.")
 except Exception as e:
@@ -68,6 +102,7 @@ def estimates(p,raw):
 p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw)
 p["auto_qb_eligible"]=p.groupby(["Team","Position"]).Salary.rank(method="first",ascending=False).eq(1)
 st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · modeled ownership and points")
+st.caption(f"Injuries: {news_note} · {len(removed)} excluded · {len(qb_ids)} assumed starters. Weekly snapshot dated Dec 5 applies to Week 13 only.")
 with st.sidebar.expander("SPY · projections / ownership"):
     st.caption("Default estimates blend season FPPG, salary and role; ownership is a modeled prior, not SPY-specific. Optional CSV: ID, Proj, Own (percentage points, e.g. 8.5).")
     override=st.file_uploader("Projection / ownership CSV",type="csv",key="spy_override")
@@ -75,7 +110,7 @@ with st.sidebar.expander("SPY · projections / ownership"):
         try:
             o=pd.read_csv(override,dtype={"ID":str})
             if not {"ID","Proj","Own"}.issubset(o.columns) or o.ID.duplicated().any(): raise ValueError("Expected unique ID, Proj, Own columns.")
-            if not set(o.ID).issubset(set(p.ID)): raise ValueError("Override contains unknown IDs.")
+            if not set(o.ID).issubset(set(raw.ID.astype(str))): raise ValueError("Override contains unknown slate IDs.")
             for col in ["Proj","Own"]:
                 o[col]=pd.to_numeric(o[col],errors="raise")
                 if not np.isfinite(o[col]).all() or (col=="Own" and not o[col].between(0,100).all()): raise ValueError("Invalid estimates.")
@@ -123,7 +158,7 @@ def label(i):
 signature=hashlib.sha256(p[["ID","Proj","Own","Ceil","Salary","Game"]].to_csv(index=False).encode()).hexdigest()[:16]
 def qb_label(i):
     x=p.iloc[i]
-    return f"{x.Name} · {x.Team} · {x.Own:.1f}%"
+    return f"{x.Name} · {x.Team} · {x.Own:.1f}%" + (" · Q" if x["SPY Status"]=="QUESTIONABLE" else " · D" if x["SPY Status"]=="DOUBTFUL" else "")
 q=st.pills("Quarterback",qs,format_func=qb_label,default=qs[0],selection_mode="single",key=f"spy_q_cards_{signature}",label_visibility="collapsed")
 if q is None: st.info("Choose a quarterback to display candidates."); st.stop()
 with st.sidebar.expander("SPY · lock / exclude players"):
@@ -178,6 +213,8 @@ def card(rank,row):
         is_back=x.Team!=qb.Team and x.Game==qb.Game and ((x.Position=="WR" and x.Proj>=8) or (x.Position=="TE" and x.Proj>=7))
         cls="spy-stack" if is_stack else "spy-back" if is_back else ""
         tag=" · STACK" if is_stack else " · BACK" if is_back else ""
+        injury=p.loc[p.ID.eq(str(x.ID)),"SPY Status"].iloc[0]
+        if injury in YELLOW: tag+=" · "+injury
         own_class="spy-low" if x.Own<5 else ""
         parts.append(f'<div class="spy-row {cls}"><span class="spy-pos">{slot.rstrip("123")}</span><span class="spy-player">{escape(str(x.Name))}<small>{escape(str(x.Team))}{tag}</small></span><span class="spy-num">${x.Salary:,}</span><span class="spy-num">{x.Proj:.1f}</span><span class="spy-num {own_class}">{x.Own:.1f}%</span></div>')
     flex=refs[7]; flex_pos=lookup[flex].Position

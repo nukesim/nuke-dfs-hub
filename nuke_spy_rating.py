@@ -41,6 +41,7 @@ def reference(p,lineups):
         v=np.array([r[key] for r in rows])
         out[key]=(float(np.median(v)),max(floor,float(np.std(v))))
     out["scores"]=tuple(sorted(_raw(f,out)[0] for f in rows))
+    out["metric_samples"]={k:tuple(sorted(_raw(f,out)[1][k] for f in rows)) for k in WEIGHTS}
     return out
 
 def _raw(f,ref):
@@ -55,12 +56,15 @@ def _raw(f,ref):
     score=np.clip(sum(WEIGHTS[k]*v/100 for k,v in components.items())-DST_CONFLICT_PENALTY*f["DST conflicts"],0,100)
     return float(score),components
 
-def grade_percentile(score,ref):
-    # Midrank: equal scores receive the same grade. No per-QB curve or forced A grades.
-    values=np.asarray(ref["scores"],dtype=float)
+def midrank_percentile(score, sample):
+    values=np.asarray(sample,dtype=float)
     equal=np.isclose(values,score,rtol=0,atol=1e-7)
     below=(values<score)&~equal
-    percentile=100*(below.sum()+.5*equal.sum())/len(values)
+    return float(100*(below.sum()+.5*equal.sum())/len(values))
+
+def grade_percentile(score,ref):
+    # Midrank: equal scores receive the same grade. No per-QB curve or forced A grades.
+    percentile=midrank_percentile(score,ref["scores"])
     grade=next(g for t,g in [(95,"A+"),(85,"A"),(70,"B+"),(40,"B"),(15,"C"),(0,"D")] if percentile>=t)
     return float(percentile),grade
 
@@ -68,4 +72,5 @@ def rate(p,ids,ref):
     f=features(p,ids)
     score,components=_raw(f,ref)
     percentile,grade=grade_percentile(score,ref)
-    return {**f,"SPY Score":round(score,1),"Grade":grade,"Slate percentile":round(percentile,1),**{k+" score":round(v,1) for k,v in components.items()}}
+    metric_ranks={k+" percentile":round(midrank_percentile(v,ref["metric_samples"][k]),1) for k,v in components.items()}
+    return {**f,"SPY Score":round(score,1),"Grade":grade,"Slate percentile":round(percentile,1),**{k+" score":round(v,1) for k,v in components.items()},**metric_ranks}

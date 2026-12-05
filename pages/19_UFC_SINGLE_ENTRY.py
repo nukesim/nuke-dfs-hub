@@ -467,23 +467,23 @@ def dk_export_lineups(results, cands, d, n=10):
         rows.append({f"F{i+1}": vals[i] for i in range(6)})
     return pd.DataFrame(rows).to_csv(index=False).encode("utf-8-sig")
 
-st.markdown("""
-<div class="se-hero">
-  <div class="se-kicker">Single-entry tournament engine</div>
-  <div class="se-title">🥊 NUKE UFC — 1,189-Entry Hunter</div>
-  <div class="se-sub">Built for one lineup. The model rewards first-place paths, fight-winning ceiling, finish equity and useful leverage — while penalizing duplicate-prone chalk construction.</div>
-</div>
-""", unsafe_allow_html=True)
-
 with st.sidebar:
     st.markdown("## 🎯 SINGLE ENTRY")
-    field_size = st.number_input("Contest entries", 100, 10000, 1189, 1)
+    field_size = st.number_input("Contest entries", min_value=2, max_value=10000, value=588, step=1, key="ufc_se_contest_entries", help="Enter the total number of entries in your single-entry contest. This controls the simulated field, win rates and expected duplication.")
     n_sims = st.number_input("Card simulations", 1000, 10000, 5000, 500)
     candidate_keep = st.number_input("Lineups to fully evaluate", 1000, 8000, 3500, 250)
     min_salary = st.number_input("Minimum salary", 42000, 50000, 47500, 100)
     max_salary = st.number_input("Maximum salary", 45000, 50000, 50000, 100)
     max_dogs = st.slider("Max underdogs", 0, 4, 2)
-    st.caption("For this field size, NUKE defaults to quality leverage — not six contrarian darts.")
+    st.caption(f"Modeling your selected {int(field_size):,}-entry contest.")
+
+st.markdown(f"""
+<div class="se-hero">
+  <div class="se-kicker">Single-entry tournament engine</div>
+  <div class="se-title">🥊 NUKE UFC — {int(field_size):,}-Entry Hunter</div>
+  <div class="se-sub">Built for one lineup. The model rewards first-place paths, fight-winning ceiling, finish equity and useful leverage — while penalizing duplicate-prone chalk construction.</div>
+</div>
+""", unsafe_allow_html=True)
 
 with st.expander("📥 Optional — upload the actual DraftKings MMA salary CSV", expanded=False):
     upload = st.file_uploader("DraftKings MMA Classic salaries", type=["csv"], key="ufc_se_upload")
@@ -635,20 +635,33 @@ for i, r in modeled.iterrows():
 fighters = modeled
 
 st.markdown("### 🧠 What the single-entry engine is optimizing")
-st.caption("One winner per fight · no opponent pairing · exact 1,189-entry field model · simulated win rate · top-1% rate · P99 ceiling · ownership-based duplicate pressure · no requirement to spend all $50K.")
+st.caption(f"One winner per fight · no opponent pairing · {int(field_size):,}-entry field model · simulated win rate · top-1% rate · P99 ceiling · ownership-based duplicate pressure · no requirement to spend all $50K.")
 
 if min_salary > max_salary:
     st.error("Minimum salary cannot exceed maximum salary.")
     st.stop()
 
+# Never show or export results built for a different field or set of controls.
+def rule_number(v):
+    return None if pd.isna(v) else float(v)
+result_rules = (slate_signature, int(field_size), int(n_sims), int(candidate_keep),
+                int(min_salary), int(max_salary), int(max_dogs), nonce,
+                tuple(sorted((int(r["ID"]), bool(r["In"]), bool(r["Lock"]),
+                              rule_number(r["Moneyline"]), rule_number(r["pOwn%"]),
+                              rule_number(r["Finish %"])) for _, r in edited.iterrows())))
+if "ufc_se_results" in st.session_state and st.session_state.get("ufc_se_result_rules") != result_rules:
+    st.session_state.pop("ufc_se_results", None)
+    st.info(f"Contest or fighter settings changed. Build again for the {int(field_size):,}-entry field.")
+
 if st.button("☢️ BUILD MY SINGLE-ENTRY LINEUP", type="primary", use_container_width=True):
+    st.session_state.pop("ufc_se_results", None)
     include = set(edited.loc[edited["In"], "ID"].astype(int))
     locked = set(edited.loc[edited["In"] & edited["Lock"], "ID"].astype(int))
     if len(locked) > 6:
         st.error("You can lock at most six fighters.")
         st.stop()
     seed = int(np.random.default_rng().integers(1, 2_000_000_000))
-    with st.status("🥊 Building the 1,189-entry single-entry model...", expanded=True) as status:
+    with st.status(f"🥊 Building the {int(field_size):,}-entry single-entry model...", expanded=True) as status:
         st.write("Enumerating legal six-fighter lineups...")
         cands = enumerate_candidates(
             fighters, include, locked, int(min_salary), int(max_salary),
@@ -664,12 +677,14 @@ if st.button("☢️ BUILD MY SINGLE-ENTRY LINEUP", type="primary", use_containe
         st.write(f"Building a simulated field of {int(field_size):,} entries and measuring first-place paths...")
         results = evaluate_candidates(cands, sims, fighters, int(field_size), seed)
         st.session_state["ufc_se_results"] = (results, cands, fighters, int(field_size), int(n_sims))
-        status.update(label="✅ Single-entry build complete", state="complete", expanded=False)
+        st.session_state["ufc_se_result_rules"] = result_rules
+        status.update(label=f"✅ {int(field_size):,}-entry single-entry build complete", state="complete", expanded=False)
 
 if "ufc_se_results" in st.session_state:
     results, cands, rf, fs, ns = st.session_state["ufc_se_results"]
     st.divider()
-    st.header("🏆 Best Single-Entry Builds")
+    st.header(f"🏆 Best Single-Entry Builds — {fs:,} entries")
+    st.caption(f"Evaluated against a modeled field of {fs:,} entries across {ns:,} card simulations.")
     top = results.head(10).copy()
 
     best = top.iloc[0]
@@ -731,4 +746,4 @@ if "ufc_se_results" in st.session_state:
     else:
         st.info("Lineup export requires a valid DraftKings fighter ID for every selected fighter.")
 
-    st.caption("Model outputs are estimates, not guarantees. The objective is to maximize first-place paths in this specific contest structure, not to maximize median projection.")
+    st.caption(f"Model outputs for this {fs:,}-entry contest are estimates, not guarantees. The objective is to maximize first-place paths, not median projection.")

@@ -2,6 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import hashlib
+from html import escape
+from time import perf_counter
+from zoneinfo import ZoneInfo
+from datetime import datetime
 from datetime import date, timedelta
 from default_slate import load_default_slate
 from nuke_sim import prepare_slate
@@ -14,16 +18,38 @@ from nuke_nav import render_nav
 
 st.set_page_config(page_title="NFL SPY Builder",page_icon="🎯",layout="wide")
 render_nav()
-st.title("🎯 NFL SPY Builder")
-st.caption("DraftKings Classic · $100 single entry · nine-rule construction research")
-upload=st.file_uploader("Optional: replace the shared NFL salary CSV",type="csv",key="spy_salary")
+st.markdown("""
+<style>
+.spy-head{border:1px solid #30394b;border-radius:14px;background:#101722;color:#edf2fa;padding:18px 20px;margin-bottom:14px;}
+.spy-kicker{font-size:11px;letter-spacing:2px;font-weight:800;color:#a3b1c8}
+.spy-title{font-size:30px;font-weight:850;letter-spacing:-1px;margin:3px 0}
+.spy-sub{font-size:13px;color:#a3b1c8}
+.spy-card{background:#101722;color:#edf2fa;border:1px solid #354157;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums;margin-bottom:6px;}
+.spy-card-top{padding:12px 13px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c3648}
+.spy-rank{font-size:15px;font-weight:800}.spy-fit{font-size:12px;font-weight:750;color:#86e7b3;background:#15392e;border-radius:5px;padding:4px 7px}
+.spy-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:12px 10px;background:#151f2e;border-bottom:1px solid #2c3648;}
+.spy-metrics div{min-width:0;text-align:center}.spy-metrics b{display:block;font-size:18px;letter-spacing:-.6px;white-space:nowrap}
+.spy-metrics small{display:block;font-size:10px;color:#a9b8cb;text-transform:uppercase;letter-spacing:.3px}
+.spy-row{display:grid;grid-template-columns:32px minmax(0,1fr) 52px 37px 40px;align-items:center;gap:5px;padding:8px 10px;border-bottom:1px solid #283244;font-size:12px}
+.spy-row:last-child{border-bottom:0}.spy-row.spy-stack{background:#172c35;border-left:3px solid #4fbda8;padding-left:7px}.spy-row.spy-back{background:#26243a;border-left:3px solid #ad9beb;padding-left:7px}
+.spy-colhead{font-size:9px;text-transform:uppercase;color:#9eafc4;background:#101722;padding-top:7px;padding-bottom:7px}
+.spy-pos{font-weight:800;color:#aab9cf;font-size:11px}.spy-player{font-weight:700;overflow-wrap:anywhere;line-height:1.2}
+.spy-player small{display:block;font-size:10px;color:#a3b1c8;font-weight:500;margin-top:3px}.spy-num{text-align:right;white-space:nowrap}.spy-low{color:#f1c779}
+.spy-foot{padding:9px 12px;font-size:11px;color:#a9b8cb;display:flex;justify-content:space-between;gap:5px;background:#151f2e;}
+.spy-legend{font-size:12px;color:inherit;margin:8px 0 13px;}
+@media(max-width:1150px){.spy-row{grid-template-columns:26px minmax(0,1fr) 46px 32px 34px;gap:3px;padding-right:7px;font-size:11px}.spy-metrics b{font-size:15px}}
+</style>
+<div class="spy-head"><div class="spy-kicker">NUKE / NFL / DRAFTKINGS</div><div class="spy-title">SPY Builder</div><div class="spy-sub">Select a quarterback. Compare rule-compliant lineups. Choose one.</div></div>
+""",unsafe_allow_html=True)
+with st.sidebar.expander("SPY · data settings"):
+    upload=st.file_uploader("Optional salary CSV",type="csv",key="spy_salary")
 try:
     raw=pd.read_csv(upload) if upload is not None else load_default_slate()
     dates=pd.to_datetime(raw["Game Info"].astype(str).str.extract(r"(\d{2}/\d{2}/\d{4})")[0],format="%m/%d/%Y",errors="coerce")
     if dates.isna().any() or dates.nunique()!=1:
         st.error("Expected a single-day NFL main slate."); st.stop()
     slate_date=dates.iloc[0].date()
-    today=date.today()
+    today=datetime.now(ZoneInfo('America/Chicago')).date()
     sunday=today+timedelta(days=(6-today.weekday())%7)
     if slate_date!=sunday:
         st.warning(f"Loaded slate is {slate_date}; upcoming Sunday is {sunday}. Verify the slate before using it.")
@@ -43,8 +69,8 @@ def estimates(p):
     return own,matrix.mean(axis=0),np.percentile(matrix,95,axis=0)
 
 p["Own"],p["Proj"],p["Ceil"]=estimates(p)
-st.caption(f"Slate: {slate_date} · {len(p)} available players · NUKE modeled ownership and simulated points, not verified contest-specific forecasts.")
-with st.expander("Player projections / ownership overrides"):
+st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · modeled ownership and points")
+with st.sidebar.expander("SPY · projections / ownership"):
     st.caption("Optional full or partial CSV: ID, Proj, Own (percentage points, e.g. 8.5). All other values remain modeled.")
     override=st.file_uploader("Projection / ownership CSV",type="csv",key="spy_override")
     if override is not None:
@@ -60,8 +86,7 @@ with st.expander("Player projections / ownership overrides"):
             st.success(f"Applied {len(o)} player overrides.")
         except Exception as e:
             st.error(str(e)); st.stop()
-    st.dataframe(p[["Name","Position","Team","Salary","Proj","Own"]],hide_index=True,use_container_width=True)
-st.subheader("1 · Choose a quarterback")
+st.subheader("Choose your QB")
 qs=p.index[(p.Position=="QB")&(p.Own<10)&p.auto_qb_eligible].tolist()
 if not qs:
     st.warning("No eligible QB under 10% ownership."); st.stop()
@@ -70,42 +95,73 @@ def label(i):
     x=p.iloc[i]
     return f"{x.Name} · {x.Team} · ${x.Salary:,} · {x.Proj:.1f} pts · {x.Own:.1f}%"
 signature=hashlib.sha256(p[["ID","Proj","Own","Ceil","Salary","Game"]].to_csv(index=False).encode()).hexdigest()[:16]
-q=st.selectbox("Quarterback",qs,format_func=label,key=f"spy_q_{signature}")
-with st.expander("Optional player locks and fades"):
+def qb_label(i):
+    x=p.iloc[i]
+    return f"{x.Name} · {x.Team} · {x.Own:.1f}%"
+q=st.pills("Quarterback",qs,format_func=qb_label,default=qs[0],selection_mode="single",key=f"spy_q_cards_{signature}",label_visibility="collapsed")
+if q is None: st.info("Choose a quarterback to display candidates."); st.stop()
+with st.sidebar.expander("SPY · lock / exclude players"):
     options=p.index[p.Position.ne("QB")].tolist()
     locks=st.multiselect("Lock players",options,format_func=label,key=f"spy_lock_{signature}")
     fades=st.multiselect("Exclude players",options,format_func=label,key=f"spy_fade_{signature}")
-c1,c2=st.columns([1,2])
-count=c1.radio("Candidate lineups",[10,20,40],index=1,horizontal=True)
-if c2.button("Refresh candidates",use_container_width=True):
+with st.sidebar.expander("SPY · rulebook"):
+    for rule in RULES: st.write("✓ "+rule)
+qb=p.iloc[q]
+from nuke_spy import masks
+_,_,partner_mask,bring_mask,_=masks(p,q)
+st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
+@st.cache_data(max_entries=64,show_spinner=False)
+def cached_build(p,q,count,locks,fades,seed):
+    start=perf_counter()
+    lineups,note=build(p,q,count,locks,fades,seed)
+    return lineups,note,perf_counter()-start
+a,b,c0=st.columns([1.2,1.5,1])
+count=a.segmented_control("Candidates",[6,12,24],default=6,key="spy_card_count",label_visibility="collapsed") or 6
+sort=b.selectbox("Sort candidates",["Projection","Ownership (low first)","Salary (high first)"],label_visibility="collapsed",key="spy_card_sort")
+if c0.button("↻ New candidates",use_container_width=True):
     st.session_state["spy_seed"]=st.session_state.get("spy_seed",26)+1
 seed=st.session_state.get("spy_seed",26)
-@st.cache_data(max_entries=32,show_spinner=False)
-def cached_build(p,q,count,locks,fades,seed):
-    return build(p,q,count,locks,fades,seed)
-st.subheader("2 · Review rule fit")
-with st.spinner("Finding verified lineups…"):
-    lineups,note=cached_build(p,q,count,tuple(locks),tuple(fades),seed)
-if note: st.warning(note)
+with st.spinner("Finding rule-compliant candidates…"):
+    lineups,note,elapsed=cached_build(p,q,count,tuple(locks),tuple(fades),seed)
 if not lineups:
-    st.info("No verified candidates found. Change quarterback or player constraints."); st.stop()
+    st.warning(note or "No verified candidates found. Try another QB or remove player locks/exclusions.")
+    st.stop()
 rows=[]
 for ids in lineups:
     x=p.iloc[list(ids)]
     legal,passed=check(p,q,ids)
-    if not legal or not all(passed): continue
-    rows.append({"Fit":100,"Projection":x.Proj.sum(),"Salary":int(x.Salary.sum()),"Ownership %":x.Own.sum(),"_indices":ids})
+    if legal and all(passed):
+        rows.append({"Projection":x.Proj.sum(),"Salary":int(x.Salary.sum()),"Ownership %":x.Own.sum(),"_indices":ids})
 out=pd.DataFrame(rows)
-if out.empty: st.stop()
-out=out.sort_values("Projection",ascending=False).reset_index(drop=True)
-st.caption(f"{len(out)} of {count} requested candidates · 9/9 rules required · fit is not a probability of winning.")
-view=out.drop(columns="_indices").round(2)
-slots=pd.DataFrame([lineup_to_dk_slots(p,x) for x in out._indices],columns=ANALYSIS_ROSTER_HEADERS)
-st.dataframe(pd.concat([view,slots],axis=1),hide_index=True,use_container_width=True)
-selected=st.selectbox("Inspect candidate",list(out.index),format_func=lambda i:f"#{i+1} · {out.at[i,'Projection']:.1f} pts · ${out.at[i,'Salary']:,}")
-ids=out.at[selected,"_indices"]
-st.dataframe(p.iloc[list(ids)][["Position","Name","Team","Salary","Proj","Own"]],hide_index=True,use_container_width=True)
-with st.expander("Nine-rule audit",expanded=True):
-    for rule,passed in zip(RULES,check(p,q,ids)[1]): st.write(("✅ " if passed else "❌ ")+rule)
-st.download_button("Export selected candidate CSV",build_lineup_only_csv(p,out.iloc[[selected]]),"spy_candidate.csv","text/csv")
-st.caption("Estimates and rule compliance do not establish an edge or guarantee a payout.")
+if out.empty: st.warning("No verified candidates found."); st.stop()
+sort_col,asc={"Projection":("Projection",False),"Ownership (low first)":("Ownership %",True),"Salary (high first)":("Salary",False)}[sort]
+out=out.sort_values(sort_col,ascending=asc).reset_index(drop=True)
+st.markdown(f"**{len(out)} candidates** · {elapsed:.2f}s search · all pass 9/9 rules")
+if note: st.caption(note)
+st.markdown('<div class="spy-legend"><span style="color:#4fbda8;font-weight:700">■</span> QB stack &nbsp; <span style="color:#ad9beb;font-weight:700">■</span> Bring-back &nbsp; <span style="color:#c79a32;font-weight:700">■</span> Under 5% ownership</div>',unsafe_allow_html=True)
+def card(rank,row):
+    ids=row["_indices"]
+    roster=p.iloc[list(ids)]
+    refs=lineup_to_dk_slots(p,ids)
+    lookup={f"{x.Name} ({x.ID})":x for x in roster.itertuples(index=False)}
+    parts=[f'<div class="spy-card"><div class="spy-card-top"><span class="spy-rank">LINEUP {rank:02d}</span><span class="spy-fit">9/9 PASS</span></div>',
+        f'<div class="spy-metrics"><div><b>{row["Projection"]:.1f}</b><small>Points</small></div><div><b>{row["Ownership %"]:.1f}%</b><small>Own sum</small></div><div><b>${row["Salary"]:,}</b><small>Salary</small></div></div>',
+        '<div class="spy-row spy-colhead"><span>POS</span><span>PLAYER</span><span class="spy-num">SAL</span><span class="spy-num">PTS</span><span class="spy-num">OWN</span></div>']
+    for slot,ref in zip(ANALYSIS_ROSTER_HEADERS,refs):
+        x=lookup[ref]
+        is_stack=x.Team==qb.Team and x.Position in ("QB","WR","TE")
+        is_back=x.Team!=qb.Team and x.Game==qb.Game and ((x.Position=="WR" and x.Proj>=8) or (x.Position=="TE" and x.Proj>=7))
+        cls="spy-stack" if is_stack else "spy-back" if is_back else ""
+        tag=" · STACK" if is_stack else " · BACK" if is_back else ""
+        own_class="spy-low" if x.Own<5 else ""
+        parts.append(f'<div class="spy-row {cls}"><span class="spy-pos">{slot.rstrip("123")}</span><span class="spy-player">{escape(str(x.Name))}<small>{escape(str(x.Team))}{tag}</small></span><span class="spy-num">${x.Salary:,}</span><span class="spy-num">{x.Proj:.1f}</span><span class="spy-num {own_class}">{x.Own:.1f}%</span></div>')
+    flex=refs[7]; flex_pos=lookup[flex].Position
+    parts.append(f'<div class="spy-foot"><span>${50000-row["Salary"]:,} remaining</span><span>{flex_pos} FLEX</span></div></div>')
+    return "".join(parts)
+cols=st.columns(3,gap="small")
+for i,row in out.iterrows():
+    with cols[i%3]:
+        st.markdown(card(i+1,row),unsafe_allow_html=True)
+        key=hashlib.sha1(str(tuple(sorted(row["_indices"]))).encode()).hexdigest()[:12]
+        st.download_button("Export lineup CSV",build_lineup_only_csv(p,out.iloc[[i]]),f"spy_lineup_{i+1}.csv","text/csv",key=f"spy_card_{signature}_{key}",use_container_width=True,on_click="ignore")
+st.caption("All candidates pass the same nine rules using the displayed estimates. Ownership is not verified SPY-specific data; rule fit is not a win probability.")

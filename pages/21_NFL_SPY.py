@@ -11,6 +11,8 @@ from default_slate import load_default_slate
 from nuke_sim import prepare_slate
 from nuke_availability import availability_status
 from nuke_spy_estimates import estimate_spy
+from nuke_spy_context import load_context, apply_context, recalculate, key as context_key
+from nuke_odds import load_current_odds
 from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
 from nuke_spy import build, check, masks, RULES
 from nuke_spy_rating import rate, reference, WEIGHTS
@@ -114,6 +116,44 @@ def estimates(p,raw):
     return estimate_spy(p,raw)
 
 p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw)
+with st.expander("Vegas & Weather · game environment",expanded=True):
+    st.caption("Opening vs latest available total · rainfall expected during game · kickoff wind / gusts. Click any column to sort.")
+    use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")
+    with st.popover("Update context / sources"):
+        context_upload=st.file_uploader("Optional updated game context CSV",type="csv",key="spy_context_csv")
+        st.caption("Stored Week 13 opening totals and kickoff weather: MySportsWeather Sunday AM. Game-window rain estimates: KrashBoard Dec 5, 6:27 PM ET. NUKE consensus replaces the stored current total only if its matching kickoff-date snapshot is newer; opening and current can differ by source. Weather snapshot does not refresh automatically.")
+        st.markdown("[MySportsWeather](https://mysportsweather.com/nfl) · [KrashBoard](https://www.krashboard.app/nfl/weather-report)")
+        st.caption("Passing weather inputs are manually selected research assumptions; rain probability alone does not imply heavy rain.")
+    try:
+        context=load_context(p,slate_date,load_current_odds(),pd.read_csv(context_upload) if context_upload else None)
+        if context.empty: st.info("No game context available.")
+        else:
+            with st.popover("Edit weather / total assumptions"):
+                edited=st.data_editor(context[["Game","Opening","Current","Pass weather %"]],hide_index=True,disabled=["Game"],key=f"spy_context_edit_{hashlib.sha1(context.to_csv(index=False).encode()).hexdigest()[:12]}",use_container_width=True)
+                for col in ["Opening","Current","Pass weather %"]: context[col]=edited[col].to_numpy()
+                context=recalculate(context)
+            view=context.sort_values("Move",na_position="last").copy()
+            view["Game"]=view.Game.str.replace("@"," @ ",regex=False)
+            view["Wind / gust"]=view.apply(lambda x: "Indoor" if x.Venue=="Dome" else ("—" if pd.isna(x["Wind mph"]) else f'{x["Wind mph"]:.0f}'+(f' / {x["Gust mph"]:.0f}' if pd.notna(x["Gust mph"]) else "")),axis=1)
+            view["Weather"]=view.Weather.fillna("Unknown")
+            show=["Game","Opening","Current","Move","Move %","Rain in","Rain %","Wind / gust","Weather","Risk","Pass adj %"]
+            def move_color(v):
+                if pd.isna(v): return ""
+                return "color: #ff8b91; font-weight: 750" if v<0 else "color: #72e8a7; font-weight: 750" if v>0 else "color: #a9b8cb"
+            def risk_color(v):
+                return "color: "+{"High":"#ff8b91","Moderate":"#ffb36b","Minor":"#f2d66b","Low":"#72e8a7","Unknown":"#a9b8cb"}.get(v,"#a9b8cb")+"; font-weight: 750"
+            styled=view[show].style.format({"Opening":"{:.1f}","Current":"{:.1f}","Move":"{:+.1f}","Move %":"{:+.1f}%","Rain in":"{:.2f}","Rain %":"{:.0f}%","Pass adj %":"{:+.1f}%"},na_rep="—").map(move_color,subset=["Move","Move %","Pass adj %"]).map(risk_color,subset=["Risk"])
+            st.dataframe(styled,hide_index=True,height=min(422,38+35*len(view)),use_container_width=True,column_config={"Wind / gust":st.column_config.TextColumn("Wind/gust mph"),"Pass adj %":st.column_config.NumberColumn("WR/TE adj %",help="Combined market and weather adjustment; QB uses 80% of this, RB uses half the market component only.")})
+            with st.popover("Forecast notes / data timestamps"):
+                st.dataframe(view[["Game","Venue","Odds checked UTC","Odds source","Weather note"]],hide_index=True,use_container_width=True)
+                st.caption("Blank rainfall or gusts means unknown/not supplied, not zero. Snow probability is included in the precipitation column. Roof position not independently confirmed.")
+            st.caption("Market adjustment = 35% of total's percentage move (capped ±12%). Passing uses the larger downside of market or weather, not both added. RBs get no automatic rain boost. DST unchanged. Imported player projections override these adjustments.")
+    except Exception as e:
+        st.warning(f"Game context unavailable: {e}")
+        context=pd.DataFrame()
+if use_context and not context.empty:
+    p=apply_context(p,context)
+
 p["auto_qb_eligible"]=p.groupby(["Team","Position"]).Salary.rank(method="first",ascending=False).eq(1)
 st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · modeled ownership and points")
 st.caption(f"Injuries: {news_note} · {len(removed)} excluded · {len(qb_ids)} assumed starters. Weekly snapshot dated Dec 5 applies to Week 13 only.")

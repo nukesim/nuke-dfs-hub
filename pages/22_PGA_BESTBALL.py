@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V6: roster paste import."""
+"""2027 PGA Bestball draft lab, V7: draft report cards."""
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components

@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V3: compact dashboard."""
+"""2027 PGA Bestball draft lab, V4: smart draft rank."""
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components

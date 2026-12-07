@@ -1,5 +1,6 @@
-"""2027 PGA Bestball draft lab, V7: draft report cards."""
+"""2027 PGA Bestball draft lab, V8: starts research."""
 from pathlib import Path
+import json
 import streamlit as st
 import streamlit.components.v1 as components
 from nuke_nav import render_nav
@@ -26,6 +27,18 @@ st.markdown("""
 """, unsafe_allow_html=True)
 asset = Path(__file__).resolve().parents[1] / "assets" / "pga_bestball_2027.html"
 if asset.is_file():
-    components.html(asset.read_text(encoding="utf-8"), height=900, scrolling=True)
+    html = asset.read_text(encoding="utf-8")
+    marker = '/*NUKE_HISTORY_PAYLOAD*/ {"seasons":[],"errors":["Archive unavailable; using individually checked fallback records."]}'
+    if marker in html:
+        try:
+            from pga_bestball_history import historical_payload
+            payload = historical_payload()
+            # Do not allow source text to close the iframe script tag.
+            data = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
+            html = html.replace(marker, "/*NUKE_HISTORY_PAYLOAD*/ " + data, 1)
+        except Exception:
+            # Standalone verified fallback stays in the asset.
+            pass
+    components.html(html, height=900, scrolling=True)
 else:
     st.error("PGA Bestball data asset is missing.")

@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V9.1: configured cloud sync."""
+"""2027 PGA Bestball draft lab, V10: draft value and ADP trends."""
 from pathlib import Path
 import json
 import base64

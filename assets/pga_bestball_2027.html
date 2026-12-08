@@ -481,7 +481,7 @@ async function syncCloud(pull=true){
 }
 function persistPGAStateNoRetry(){if(cloud.account)writeLocal(cloudKey(),{rev:cloud.rev,pending:JSON.stringify(state)!==cloud.baseline,state})}
 async function connectCloud(auth,restoring=false){
- cloud.busy=true;try{
+ cloud.busy=true;const previous=state;try{
   storeAuth(auth);let token=await cloudToken(),user=await cloudRequest('/auth/v1/user','GET',null,token);
   if(!user?.id)throw Error('Account could not be verified');cloud.auth.user=user;storeAuth(cloud.auth);
   cloud.account=user.id;cloud.ready=false;cloud.conflict=false;let cache=readLocal(cloudKey()),row=await readCloud(),guest=readLocal(GUEST_KEY)||def();
@@ -495,7 +495,7 @@ async function connectCloud(auth,restoring=false){
    applyCloudState(seed);cloud.rev=0;cloud.baseline='';cloud.ready=true;cloudStatus('Saving initial account copy…')
   }
   cloudControls();render();if(!cloud.conflict&&cloud.baseline!==JSON.stringify(state))setTimeout(()=>syncCloud(false),0);
- }catch(e){cloud.account=null;cloud.ready=false;cloud.conflict=false;storeAuth(null);cloudStatus('Sign-in failed · local only',e.message);cloudControls()}
+ }catch(e){cloud.account=null;cloud.ready=false;cloud.conflict=false;storeAuth(null);state=previous;applyMarket();normalizeSmart();settings();cloudStatus('Sign-in failed · local only',e.message);cloudControls();render()}
  finally{cloud.busy=false}
 }
 async function authAction(signup){

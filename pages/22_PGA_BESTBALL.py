@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V8: starts research."""
+"""2027 PGA Bestball draft lab, V8.1: sortable draft board."""
 from pathlib import Path
 import json
 import streamlit as st

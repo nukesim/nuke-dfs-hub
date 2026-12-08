@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V10: draft value and ADP trends."""
+"""2027 PGA Bestball draft lab, V11: Scramble stages."""
 from pathlib import Path
 import json
 import base64

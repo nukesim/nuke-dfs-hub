@@ -1,4 +1,4 @@
-"""2027 PGA Bestball draft lab, V9: cloud sync ready."""
+"""2027 PGA Bestball draft lab, V9.1: configured cloud sync."""
 from pathlib import Path
 import json
 import base64
@@ -43,7 +43,17 @@ if asset.is_file():
             pass
     # Inject only a public Supabase project key. Never expose a service-role key.
     try:
-        cfg = st.secrets["pga_cloud"]
+        # The publishable key is intentionally public; authenticated row-level
+        # security in Supabase protects each user's portfolio.
+        cfg = {
+            "url": "https://fsprrmcqtyocgimrhbia.supabase.co",
+            "publishable_key": "sb_publishable_kAXxapkKk_d0lfRAeREnEg_lnk9CTwB",
+        }
+        try:
+            # Allow a deployment-specific override if one is configured.
+            cfg = st.secrets.get("pga_cloud", cfg)
+        except Exception:
+            pass
         url = str(cfg["url"]).rstrip("/")
         key = str(cfg["publishable_key"])
         parsed = urlparse(url)

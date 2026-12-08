@@ -1,6 +1,8 @@
-"""2027 PGA Bestball draft lab, V8.1: sortable draft board."""
+"""2027 PGA Bestball draft lab, V9: cloud sync ready."""
 from pathlib import Path
 import json
+import base64
+from urllib.parse import urlparse
 import streamlit as st
 import streamlit.components.v1 as components
 from nuke_nav import render_nav
@@ -39,6 +41,26 @@ if asset.is_file():
         except Exception:
             # Standalone verified fallback stays in the asset.
             pass
+    # Inject only a public Supabase project key. Never expose a service-role key.
+    try:
+        cfg = st.secrets["pga_cloud"]
+        url = str(cfg["url"]).rstrip("/")
+        key = str(cfg["publishable_key"])
+        parsed = urlparse(url)
+        allowed = key.startswith("sb_publishable_")
+        if not allowed and key.count(".") == 2:
+            segment = key.split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+            allowed = claims.get("role") == "anon"
+        if (allowed and parsed.scheme == "https" and parsed.hostname
+                and parsed.hostname.endswith(".supabase.co")
+                and not parsed.path and not parsed.query and not parsed.fragment
+                and not parsed.username and not parsed.password and not parsed.port):
+            config = json.dumps({"url": url, "key": key}, ensure_ascii=True).replace("<", "\\u003c")
+            html = html.replace("/*NUKE_CLOUD_CONFIG*/ null", "/*NUKE_CLOUD_CONFIG*/ " + config, 1)
+    except Exception:
+        # Unconfigured or invalid credentials: remain in local-only mode.
+        pass
     components.html(html, height=900, scrolling=True)
 else:
     st.error("PGA Bestball data asset is missing.")

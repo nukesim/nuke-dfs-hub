@@ -426,8 +426,8 @@ $('pasteApply').onclick=()=>{if(!previewPaste())return;let name=$('pasteEntry').
 
 
 let reviewId='';
-function gradeLetter(score){return score===null?'—':score>=90?'A+':score>=85?'A':score>=75?'B':score>=65?'C':score>=50?'D':'F'}
-function reviewGradeColor(score){return score===null?'':score>=85?'g':score>=65?'y':'r'}
+function gradeLetter(score){if(score===null)return '—';const n=Number(score.toFixed(1));return n>=95?'A+':n>=90?'A':n>=85?'B+':n>=80?'B':n>=75?'C+':n>=70?'C':n>=65?'D+':n>=60?'D':'F'}
+function reviewGradeColor(score){const grade=gradeLetter(score);return grade==='—'?'':grade.startsWith('A')?'g':grade.startsWith('B')||grade.startsWith('C')?'y':'r'}
 function draftReview(d,ev=active()){
  const roster=d.roster.map(id=>byId.get(id)).filter(Boolean);
  const rows=ev.map(e=>{let ps=roster.map(p=>({p,v:prob(p,e)})).sort((a,b)=>b.v-a.v);return {e,ps,...stats(ps.map(x=>x.v))}});
@@ -462,7 +462,7 @@ function renderReview(){
  stageCards('reviewStages',r.rows);$('reviewRoster').innerHTML=r.roster.map((p,i)=>'<span class="chip"><small>'+(positive(d.picks?.[p.id]?.pick)??'')+'</small>'+esc(p.n)+'</span>').join('');
  let types=[['Majors',x=>x.e.type==='Major'],['Signature',x=>x.e.type==='Signature'],['Full-field',x=>x.e.type==='Full'],['Playoffs',x=>x.e.type.startsWith('Playoff')]];
  $('reviewInsights').innerHTML=types.map(([name,test])=>{let a=r.rows.filter(test),v=mean(a.map(x=>x.chance));return '<span class="'+(v===null?'':cls(v))+'">'+name+' <b>'+reviewPct(v)+'</b></span>'}).join('')+'<span>Expected empty slots <b>'+(r.short===null?'—':num(r.short))+'</b></span>';
- $('reviewGradeExplain').textContent='Coverage grade uses stage weights 25/25/15/35 in Scramble scope, with a weak-event penalty, expected filled slots and mock-field pressure. Full-tour scope uses 70% average target chance + 30% weakest quarter. A+ ≥90, A ≥85, B ≥75, C ≥65, D ≥50, F <50. Raw Underdog projected points are unchanged market inputs; their contest scope has not been independently verified. This is not a win-probability or scoring grade. Probabilities assume independent golfer starts within each event.';
+ $('reviewGradeExplain').textContent='Coverage grade uses stage weights 25/25/15/35 in Scramble scope, with a weak-event penalty, expected filled slots and mock-field pressure. Full-tour scope uses 70% average target chance + 30% weakest quarter. Grades (rounded to one decimal): A+ ≥95, A ≥90, B+ ≥85, B ≥80, C+ ≥75, C ≥70, D+ ≥65, D ≥60, F <60. Raw Underdog projected points are unchanged market inputs; their contest scope has not been independently verified. This is not a win-probability or scoring grade. Probabilities assume independent golfer starts within each event.';
  $('reviewRisk').innerHTML='<span class="riskpill g">'+r.strong+' strong ≥85%</span><span class="riskpill y">'+(r.n-r.strong-r.risk)+' 60–84%</span><span class="riskpill r">'+r.risk+' risk &lt;60%</span>';
  $('reviewEvents').innerHTML=reviewEventRows(r).map(x=>{let likely=x.ps.filter(y=>y.v>=.75).map(y=>y.p.n);return '<tr class="review-row"><td><button data-review-event="'+x.e.id+'" style="text-align:left;white-space:normal">'+esc(x.e.n)+'</button><br><small>'+x.e.date.slice(5)+' · '+esc(x.e.type)+' · '+scopeLabel(x.e)+'</small></td><td style="max-width:210px">'+(likely.length?'<b>'+likely.length+'</b> · '+esc(likely.join(', ')):'0 golfers ≥75%')+'</td><td>'+num(x.exp)+'</td><td class="review-pct '+cls(x.chance)+'">'+pct(x.chance)+'</td><td>'+fieldText(x.e,r.field)+'</td><td>'+num(x.short)+'</td></tr>'}).join('')||'<tr><td colspan="6">No matching events.</td></tr>';
  let sort=$('reviewSort').value;comps.sort((a,b)=>sort==='weak'?(b.weak??-1)-(a.weak??-1):sort==='points'?(b.points??-1)-(a.points??-1):sort==='value'?(b.value??-Infinity)-(a.value??-Infinity):sort==='risk'?a.risk-b.risk:(b.score??-1)-(a.score??-1));

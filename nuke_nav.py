@@ -33,15 +33,14 @@ def render_nav():
     """,unsafe_allow_html=True)
 
     with st.sidebar:
-        st.page_link("pages/14_NUKE_SIM.py", label="NFL Sim", icon="☢️")
+        st.page_link("pages/14_NUKE_SIM.py", label="NFL Sim", icon="🏈")
         st.page_link("pages/21_NFL_SPY.py", label="NFL SPY Builder", icon="🎯")
-        st.page_link("pages/20_NBA_SIM.py", label="NBA Sim", icon="🏀")
         st.page_link("pages/13_SHOWDOWN_SIM.py", label="NFL Showdown Sim", icon="⚡")
         st.page_link("pages/15_PGA_SIM.py", label="PGA Sim", icon="⛳")
         st.page_link("pages/22_PGA_BESTBALL.py", label="PGA Bestball Tool", icon="⛳")
         st.page_link("pages/16_NHL_SIM.py", label="NHL Sim", icon="🏒")
         st.page_link("pages/17_MMA_SIM.py", label="MMA 150-Max Sim", icon="🥊")
-        st.page_link("pages/19_UFC_SINGLE_ENTRY.py", label="UFC Single Entry (Today)", icon="🎯")
+        st.page_link("pages/19_UFC_SINGLE_ENTRY.py", label="UFC Single Entry", icon="🥋")
         st.page_link("pages/18_CONTEST_FILL.py", label="Contest Fill Tracker", icon="📈")
         st.page_link("pages/11_GUIDE.py", label="Guide / About", icon="❓")
 

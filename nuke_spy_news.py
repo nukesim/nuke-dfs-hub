@@ -13,6 +13,9 @@ def status_key(x):
     s=str(x or "").strip().upper()
     return {"O":"OUT","Q":"QUESTIONABLE","D":"DOUBTFUL","INJURED RESERVE":"IR","SUSPENSION":"SUSPENDED","PHYSICALLY UNABLE TO PERFORM":"PUP"}.get(s,s)
 RED={"OUT","IR","INACTIVE","SUSPENDED","PUP","NFI"}
+# User-provided game-day assumptions, scoped to this SPY slate only.
+SPY_GAME_DAY_OUT={"2026-12-13":{("DET","jahmyrgibbs"),("CHI","dandreswift")}}
+SPY_RB1={"2026-12-13":{("DET","sionevaki"):14.0,("CHI","kylemonangai"):17.0}}
 YELLOW={"QUESTIONABLE","DOUBTFUL"}
 def fetch_injuries():
     try:
@@ -63,6 +66,8 @@ def annotate(p,slate_date,live):
             slate=pd.Timestamp(slate_date,tz="UTC")
             if pd.notna(dt) and slate-pd.Timedelta(days=6)<=dt<=slate+pd.Timedelta(days=1):
                 status=latest; source="ESPN injury feed"
+        if key in SPY_GAME_DAY_OUT.get(str(slate_date),set()):
+            status="OUT"; source="User game-day override (Dec 13)"
         statuses.append(status); sources.append(source)
     out["SPY Status"]=statuses; out["SPY Source"]=sources
     # Preserve explicit exclusions from the shared feed, but a newer live ACTIVE

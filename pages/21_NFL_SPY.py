@@ -20,7 +20,7 @@ from nuke_nav import render_nav
 
 # Keep this slate's overrides and estimator together in the page, avoiding
 # imports of new symbols from potentially cached Streamlit modules.
-SPY_GAME_DAY_OUT={"2026-12-13":{("DET","jahmyrgibbs"),("CHI","dandreswift")}}
+SPY_GAME_DAY_OUT={"2026-12-13":{("DET","jahmyrgibbs"),("CHI","dandreswift"),("CAR","darrenwaller")}}
 SPY_RB1={"2026-12-13":{("DET","sionevaki"):14.0,("CHI","kylemonangai"):17.0}}
 
 def _estimate_spy_local(p, raw, slate_date=None):
@@ -166,7 +166,7 @@ p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw,slate_date)
 if str(slate_date) in SPY_RB1:
     expected=SPY_RB1[str(slate_date)]
     available={(str(t).upper(),name_key(n)) for t,n in zip(p.Team,p.Name)}
-    st.caption("Dec 13 user game-day override: Gibbs and Swift OUT; Vaki and Monangai modeled as RB1 with updated points, ceiling and ownership. Imported projections still take precedence.")
+    st.caption("Dec 13 user game-day override: Gibbs, Swift and Waller OUT; Vaki and Monangai modeled as RB1 with updated points, ceiling and ownership. Imported projections still take precedence.")
     if set(expected)-available:
         st.warning("A designated replacement RB is absent from the available pool; review injury status and salary data.")
 with st.expander("Vegas & Weather · game environment",expanded=True):

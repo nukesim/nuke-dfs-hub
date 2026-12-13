@@ -10,3 +10,15 @@ Slate,Game,Opening,Current,Odds checked UTC,Venue,Rain in,Rain %,Wind mph,Gust m
 2026-12-06,CAR@MIN,43.5,44.5,2026-12-06T13:56:00Z,Dome,0,0,0,0,Indoors,0,Fixed roof
 2026-12-06,SF@NYG,46.5,47.5,2026-12-06T13:56:00Z,Outdoor,0,6,9,,Dry,0,Low weather risk
 2026-12-06,DET@ATL,49.5,53.5,2026-12-06T13:56:00Z,Retractable roof,0.10,53,15,23,Roof unknown,0,Outdoor forecast if roof open; no automatic weather penalty
+2026-12-13,CHI@MIA,44.5,39.5,2026-12-13T04:14:49Z,Outdoor,0.05,22,18,31,Windy / shower possible,-2,Wind models disagree; possible late shower. Passing penalty is conservative. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,ATL@CLE,40.5,36,2026-12-13T04:14:49Z,Outdoor,0.07,75,12,21,Light rain,-3,Rain likely; modest amounts; wet field possible. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,TEN@DET,55.5,53.5,2026-12-13T04:14:49Z,Dome,0,0,0,0,Indoors,0,Fixed roof. 
+2026-12-13,NYG@SEA,41.5,40,2026-12-13T04:14:49Z,Outdoor,0.07,83,5,,Steady light rain,-4,Persistent light rain possible; wind low. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,LAR@SF,47.5,46.5,2026-12-13T04:14:49Z,Outdoor,0,0,6,,Dry,0,No meaningful weather risk. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,HOU@WAS,46.5,45,2026-12-13T04:14:49Z,Outdoor,0,2,9,,Mostly dry,0,Low weather risk. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,KC@CIN,48.5,48.5,2026-12-13T04:14:49Z,Outdoor,0.12,63,6,,Showers,-3,Showers may become steadier later; low wind. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,TB@BAL,43.5,43.5,2026-12-13T04:14:49Z,Outdoor,0,2,9,,Mostly dry,0,Low weather risk. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,IND@PHI,42.5,42.5,2026-12-13T04:14:49Z,Outdoor,0,2,10,18,Mostly dry,0,Low weather risk. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,NO@CAR,44.5,45.5,2026-12-13T04:14:49Z,Outdoor,0,18,3,,Late showers possible,0,Older amount forecast was zero; Sunday update indicates possible showers. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,DEN@NYJ,42.5,43,2026-12-13T04:14:49Z,Outdoor,0,2,9,,Mostly dry,0,Low weather risk. Kickoff forecast: MySportsWeather Dec 13 retrieval; game-window amount: KrashBoard Dec 10 9:07 AM ET; not a live accumulation estimate.
+2026-12-13,LAC@LV,42.5,43.5,2026-12-13T04:14:49Z,Dome,0,0,0,0,Indoors,0,Fixed roof. 

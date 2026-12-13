@@ -121,7 +121,7 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
     use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")
     with st.popover("Update context / sources"):
         context_upload=st.file_uploader("Optional updated game context CSV",type="csv",key="spy_context_csv")
-        st.caption("Stored Week 13 opening totals and kickoff weather: MySportsWeather Sunday AM. Game-window rain estimates: KrashBoard Dec 5, 6:27 PM ET. NUKE consensus replaces the stored current total only if its matching kickoff-date snapshot is newer; opening and current can differ by source. Weather snapshot does not refresh automatically.")
+        st.caption("Week 14 (Dec 13): MySportsWeather opening totals and Sunday kickoff forecasts; NUKE consensus current totals (latest matching snapshot); KrashBoard Dec 10 9:07 AM ET game-window rain estimates. Amounts are older forecasts, not live observations. Opening and current may differ by book. Weather does not refresh automatically. Other slate dates use their dated records when available.")
         st.markdown("[MySportsWeather](https://mysportsweather.com/nfl) · [KrashBoard](https://www.krashboard.app/nfl/weather-report)")
         st.caption("Passing weather inputs are manually selected research assumptions; rain probability alone does not imply heavy rain.")
     try:
@@ -143,10 +143,10 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
             def risk_color(v):
                 return "color: "+{"High":"#ff8b91","Moderate":"#ffb36b","Minor":"#f2d66b","Low":"#72e8a7","Unknown":"#a9b8cb"}.get(v,"#a9b8cb")+"; font-weight: 750"
             styled=view[show].style.format({"Opening":"{:.1f}","Current":"{:.1f}","Move":"{:+.1f}","Move %":"{:+.1f}%","Rain in":"{:.2f}","Rain %":"{:.0f}%","Pass adj %":"{:+.1f}%"},na_rep="—").map(move_color,subset=["Move","Move %","Pass adj %"]).map(risk_color,subset=["Risk"])
-            st.dataframe(styled,hide_index=True,height=min(422,38+35*len(view)),use_container_width=True,column_config={"Wind / gust":st.column_config.TextColumn("Wind/gust mph"),"Pass adj %":st.column_config.NumberColumn("WR/TE adj %",help="Combined market and weather adjustment; QB uses 80% of this, RB uses half the market component only.")})
+            st.dataframe(styled,hide_index=True,height=38+35*len(view),use_container_width=True,column_config={"Wind / gust":st.column_config.TextColumn("Wind/gust mph"),"Pass adj %":st.column_config.NumberColumn("WR/TE adj %",help="Combined market and weather adjustment; QB uses 80% of this, RB uses half the market component only.")})
             with st.popover("Forecast notes / data timestamps"):
                 st.dataframe(view[["Game","Venue","Odds checked UTC","Odds source","Weather note"]],hide_index=True,use_container_width=True)
-                st.caption("Blank rainfall or gusts means unknown/not supplied, not zero. Snow probability is included in the precipitation column. Roof position not independently confirmed.")
+                st.caption("Blank rainfall or gusts means unknown/not supplied, not zero. Rain % is kickoff precipitation probability; Rain in is the older game-window forecast, not a measured amount. Snow probability is included in the precipitation column. Roof position not independently confirmed.")
             st.caption("Market adjustment = 35% of total's percentage move (capped ±12%). Passing uses the larger downside of market or weather, not both added. RBs get no automatic rain boost. DST unchanged. Imported player projections override these adjustments.")
     except Exception as e:
         st.warning(f"Game context unavailable: {e}")

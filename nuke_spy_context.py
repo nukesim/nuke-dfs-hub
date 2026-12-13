@@ -26,7 +26,7 @@ def load_context(players,slate_date,current=None,custom=None):
         r=saved.loc[k].to_dict() if k in saved.index else {}
         r["Game"]=str(game).split()[0]
         r["Slate"]=str(slate_date)
-        r["Odds source"]="Week 13 MySportsWeather snapshot" if k in saved.index else "Unavailable"
+        r["Odds source"]=("MySportsWeather opener / NUKE consensus" if str(slate_date)=="2026-12-13" else "Dated MySportsWeather snapshot") if k in saved.index else "Unavailable"
         if custom is not None and k in set(custom[custom.Slate.astype(str).eq(str(slate_date))].Game.map(key)): r["Odds source"]="User context CSV"
         for col in columns: r.setdefault(col,np.nan)
         # Only use shared odds for the matching kickoff date and matchup; never

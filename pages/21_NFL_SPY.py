@@ -10,14 +10,55 @@ from datetime import date, timedelta
 from default_slate import load_default_slate
 from nuke_sim import prepare_slate
 from nuke_availability import availability_status
-from nuke_spy_estimates import estimate_spy
 from nuke_spy_context import load_context, apply_context, recalculate, key as context_key
 from nuke_odds import load_current_odds
-from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key, SPY_RB1, team_key
+from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
 from nuke_spy import build, check, masks, RULES
 from nuke_spy_rating import rate, reference, WEIGHTS
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
+
+# Keep this slate's overrides and estimator together in the page, avoiding
+# imports of new symbols from potentially cached Streamlit modules.
+SPY_GAME_DAY_OUT={"2026-12-13":{("DET","jahmyrgibbs"),("CHI","dandreswift")}}
+SPY_RB1={"2026-12-13":{("DET","sionevaki"):14.0,("CHI","kylemonangai"):17.0}}
+
+def _estimate_spy_local(p, raw, slate_date=None):
+    hist = raw.assign(ID=raw.ID.astype(str)).set_index('ID')['AvgPointsPerGame'] if 'AvgPointsPerGame' in raw else pd.Series(dtype=float)
+    h = pd.to_numeric(p.ID.map(hist), errors='coerce').fillna(0).clip(lower=0).to_numpy(float)
+    sal = p.Salary.to_numpy(float)
+    pos = p.Position.to_numpy()
+    rb1=SPY_RB1.get(str(slate_date),{})
+    floors=np.array([rb1.get((str(t).upper(),name_key(n)),0.) if k=='RB' else 0. for t,n,k in zip(p.Team,p.Name,pos)],dtype=float)
+    # Lead-back override outranks salary, including a higher-priced backup.
+    role_salary=p.Salary.astype(float).where(floors==0,p.Salary.max()+1)
+    rank=role_salary.groupby([p.Team,p.Position]).rank(method='first',ascending=False).to_numpy(float)
+    prior = np.select([pos=='QB',pos=='RB',pos=='WR',pos=='TE'], [11+sal*.0015, 3+sal*.0019, 2+sal*.00185, 1+sal*.0019], default=4+sal*.001)
+    role = np.select([pos=='QB',pos=='RB',pos=='WR',pos=='TE'], [np.where(rank==1,1,.12),np.select([rank==1,rank==2,rank==3],[1,.65,.32],default=.12),np.select([rank==1,rank==2,rank==3],[1,.9,.65],default=.22),np.select([rank==1,rank==2],[1,.55],default=.15)],default=1.)
+    proj = np.where(h>0,.65*h+.35*prior*role,prior*role*.65)
+    proj = np.where((pos=='QB')&(rank==1),.25*h+.75*prior,proj)
+    # Workload changes make season averages stale; floors are explicit modeled
+    # full-role assumptions, not imported projections or guaranteed outcomes.
+    proj=np.maximum(proj,floors)
+    ceil=proj+np.select([pos=='QB',pos=='RB',pos=='WR',pos=='TE'],[9,8,9,7],default=6)*np.sqrt(np.clip(role,.1,1))
+    own=np.zeros(len(p))
+    for k,slots in {'QB':1,'RB':2.35,'WR':3.5,'TE':1.15,'DST':1}.items():
+        ix=np.flatnonzero(pos==k)
+        if not len(ix): continue
+        value=proj[ix]/(sal[ix]/1000)
+        z=lambda a:(a-a.mean())/max(a.std(),.1)
+        w=np.exp(np.clip(.50*z(proj[ix])+.18*z(value)+.18*z(sal[ix]),-9,9))*role[ix]**1.2
+        if k=='QB': w=np.where(rank[ix]==1,w,0)
+        target=slots*100
+        for _ in range(len(ix)):
+            free=(w>0)&(own[ix]==0)
+            if not free.any(): break
+            new=w[free]/w[free].sum()*target
+            if (new>95).any():
+                j=ix[free][new>95]; own[j]=95; target-=95*len(j)
+            else:
+                own[ix[free]]=new; break
+    return own,proj,ceil
 
 st.set_page_config(page_title="NFL SPY Builder",page_icon="🎯",layout="wide")
 render_nav()
@@ -82,6 +123,12 @@ try:
         st.caption(news_note)
         exclude_doubtful=st.checkbox("Exclude doubtful players",value=True,key="spy_exclude_doubtful")
         p,depth=annotate(p,slate_date,live)
+        forced_out=SPY_GAME_DAY_OUT.get(str(slate_date),set())
+        if forced_out:
+            mask=pd.Series([(str(t).upper(),name_key(n)) in forced_out for t,n in zip(p.Team,p.Name)],index=p.index,dtype=bool)
+            p.loc[mask,'SPY Status']='OUT'
+            p.loc[mask,'SPY Source']='User game-day override (Dec 13)'
+            p.loc[mask,'SPY Excluded']=True
         if not depth:
             st.warning("No dated QB depth chart for this slate. Review starting QBs manually.")
         removed=p[p["SPY Excluded"] | (p["SPY Status"].eq("DOUBTFUL") & exclude_doubtful)]
@@ -113,12 +160,12 @@ except Exception as e:
 
 @st.cache_data(ttl=900,show_spinner=False)
 def estimates(p,raw,slate_date):
-    return estimate_spy(p,raw,slate_date)
+    return _estimate_spy_local(p,raw,slate_date)
 
 p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw,slate_date)
 if str(slate_date) in SPY_RB1:
     expected=SPY_RB1[str(slate_date)]
-    available={(team_key(t),name_key(n)) for t,n in zip(p.Team,p.Name)}
+    available={(str(t).upper(),name_key(n)) for t,n in zip(p.Team,p.Name)}
     st.caption("Dec 13 user game-day override: Gibbs and Swift OUT; Vaki and Monangai modeled as RB1 with updated points, ceiling and ownership. Imported projections still take precedence.")
     if set(expected)-available:
         st.warning("A designated replacement RB is absent from the available pool; review injury status and salary data.")

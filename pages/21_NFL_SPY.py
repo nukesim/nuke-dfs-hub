@@ -13,7 +13,7 @@ from nuke_availability import availability_status
 from nuke_spy_estimates import estimate_spy
 from nuke_spy_context import load_context, apply_context, recalculate, key as context_key
 from nuke_odds import load_current_odds
-from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
+from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key, SPY_RB1, team_key
 from nuke_spy import build, check, masks, RULES
 from nuke_spy_rating import rate, reference, WEIGHTS
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
@@ -112,10 +112,16 @@ except Exception as e:
     st.error(str(e)); st.stop()
 
 @st.cache_data(ttl=900,show_spinner=False)
-def estimates(p,raw):
-    return estimate_spy(p,raw)
+def estimates(p,raw,slate_date):
+    return estimate_spy(p,raw,slate_date)
 
-p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw)
+p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw,slate_date)
+if str(slate_date) in SPY_RB1:
+    expected=SPY_RB1[str(slate_date)]
+    available={(team_key(t),name_key(n)) for t,n in zip(p.Team,p.Name)}
+    st.caption("Dec 13 user game-day override: Gibbs and Swift OUT; Vaki and Monangai modeled as RB1 with updated points, ceiling and ownership. Imported projections still take precedence.")
+    if set(expected)-available:
+        st.warning("A designated replacement RB is absent from the available pool; review injury status and salary data.")
 with st.expander("Vegas & Weather · game environment",expanded=True):
     st.caption("Opening vs latest available total · rainfall expected during game · kickoff wind / gusts. Click any column to sort.")
     use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")

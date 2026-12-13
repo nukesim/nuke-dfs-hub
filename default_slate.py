@@ -1,7 +1,7 @@
 from pathlib import Path
 import pandas as pd
 
-SLATE_LABEL = "2026 Sunday Main · 2026-12-06 · Updated 2026-12-02"
+SLATE_LABEL = "2026 Sunday Main · 2026-12-13 · Updated 2026-12-13"
 
 def load_default_slate():
     """Load the current DraftKings NFL salary CSV."""

@@ -19,6 +19,7 @@ with p1:
 with p2:
     st.page_link("pages/15_PGA_SIM.py", label="PGA Sim", icon="⛳")
     st.page_link("pages/22_PGA_BESTBALL.py", label="PGA Bestball Tool", icon="⛳")
+    st.page_link("pages/23_MLB_BESTBALL.py", label="MLB Bestball Tool", icon="⚾")
     st.page_link("pages/16_NHL_SIM.py", label="NHL Sim", icon="🏒")
 with p3:
     st.page_link("pages/17_MMA_SIM.py", label="MMA 150-Max", icon="🥊")

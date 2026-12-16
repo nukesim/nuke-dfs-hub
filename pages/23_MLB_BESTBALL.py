@@ -123,7 +123,7 @@ with tabs[0]:
     if not view.empty:
         styled=view[displaycols].style.format({"ADP":"{:.1f}","Start ADP":"{:.1f}","Rise":"{:+.1f}","CLV":"{:+.1f}","Points":"{:.0f}","Projection value":"{:+.1f}","NUKE Fit":"{:.1f}"},na_rep="—")
         for col in ["Rise","CLV","Projection value"]:
-            styled=styled.map(lambda x:"color: #20b86b; font-weight:600" if pd.notna(x) and x>0 else ("color: #e85b60" if pd.notna(x) and x<0 else ""),subset=[col])
+            styled=styled.applymap(lambda x:"color: #20b86b; font-weight:600" if pd.notna(x) and x>0 else ("color: #e85b60" if pd.notna(x) and x<0 else ""),subset=[col])
         st.dataframe(styled,hide_index=True,use_container_width=True,height=440)
         options=view.Key.tolist()
         selected=st.selectbox("Select player",options,key="mlb_selected",format_func=lambda k:k.replace(" | "," · "))
@@ -132,11 +132,9 @@ with tabs[0]:
             row=lookup.loc[selected]
             picks.append({"Key":selected,"Name":row.Name,"Pos":row.Pos,"Team":row.Team,"ADP":float(row.ADP),"Points":float(row.Points),"Pick":pick})
             S.mlb_gone=[x for x in gone if x!=selected]
-            S.pop("mlb_selected",None)
             st.rerun()
         if b.button("Mark opponent drafted",use_container_width=True,key="mlb_opp"):
             gone.append(selected)
-            S.pop("mlb_selected",None)
             st.rerun()
         if c.button("Undo my last pick",disabled=not picks,use_container_width=True,key="mlb_undo"):
             picks.pop()
@@ -146,7 +144,6 @@ with tabs[0]:
         restore=st.multiselect("Restore unavailable players",gone,key="mlb_restore_opp")
         if st.button("Restore selected",key="mlb_opp_restore"):
             S.mlb_gone=[x for x in gone if x not in restore]
-            S.pop("mlb_restore_opp",None)
             st.rerun()
         if st.button("Clear opponent picks",key="mlb_opp_clear"):
             S.mlb_gone=[]

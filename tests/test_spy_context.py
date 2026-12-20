@@ -25,3 +25,21 @@ def test_newer_consensus_only_for_matching_slate():
     missing=load_context(p,"2026-12-20",c)
     assert pd.isna(missing.iloc[0]["Current"])
     assert missing.iloc[0]["Risk"]=="Unknown"
+
+def test_week15_main_slate_context():
+    games = ["DAL@LAR","CIN@CAR","ATL@WAS","MIA@GB","BAL@PIT","IND@TEN","JAX@HOU","CLE@NYG","NYJ@ARI","NO@TB","DEN@LV"]
+    p = pd.DataFrame({"Game": games, "Position": ["WR"]*len(games), "Proj":[20.]*len(games), "Ceil":[30.]*len(games)})
+    c = load_context(p, "2026-12-20").set_index("Game")
+    assert len(c) == 11
+    assert not c[["Opening", "Current", "Rain in", "Rain %", "Wind mph", "Gust mph", "Weather", "Risk", "Pass adj %"]].isna().any().any()
+    assert c.at["CIN@CAR", "Move"] == 5.5
+    assert c.at["JAX@HOU", "Move"] == -7
+    assert c.at["JAX@HOU", "Pass weather %"] == 0
+    assert c.at["MIA@GB", "Rain in"] == pytest.approx(0.01)
+    assert c.at["MIA@GB", "Pass adj %"] == -2
+    assert c.at["DEN@LV", "Pass weather %"] == 0
+    a = apply_context(p, c.reset_index()).set_index("Game")
+    assert a.at["MIA@GB", "Proj"] == pytest.approx(19.6)
+    assert a.at["CIN@CAR", "Proj"] > 20
+    assert a.at["JAX@HOU", "Proj"] < 20
+    assert c.at["MIA@GB", "Odds source"] == "MySportsWeather opener / NUKE consensus"

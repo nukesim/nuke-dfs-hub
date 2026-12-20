@@ -174,7 +174,13 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
     use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")
     with st.popover("Update context / sources"):
         context_upload=st.file_uploader("Optional updated game context CSV",type="csv",key="spy_context_csv")
-        st.caption("Week 14 (Dec 13): MySportsWeather opening totals and Sunday kickoff forecasts; NUKE consensus current totals (latest matching snapshot); KrashBoard Dec 10 9:07 AM ET game-window rain estimates. Amounts are older forecasts, not live observations. Opening and current may differ by book. Weather does not refresh automatically. Other slate dates use their dated records when available.")
+        if str(slate_date) == "2026-12-20":
+            st.caption("Week 15 (Dec 20): MySportsWeather opening totals and Sunday kickoff forecasts; latest matching NUKE consensus current totals; KrashBoard Dec 19 11:23 PM ET game-window precipitation estimates. Houston and Arizona weather is the outside forecast if the roof opens. Roof status is unconfirmed.")
+        elif str(slate_date) == "2026-12-13":
+            st.caption("Week 14 (Dec 13): MySportsWeather opening totals and Sunday kickoff forecasts; NUKE consensus current totals; KrashBoard Dec 10 9:07 AM ET game-window rain estimates.")
+        else:
+            st.caption("Dated game context (when available); latest matching NUKE consensus current totals.")
+        st.caption("Opening and current may differ by book. Rainfall is a forecast, not an observation. Weather does not refresh automatically.")
         st.markdown("[MySportsWeather](https://mysportsweather.com/nfl) · [KrashBoard](https://www.krashboard.app/nfl/weather-report)")
         st.caption("Passing weather inputs are manually selected research assumptions; rain probability alone does not imply heavy rain.")
     try:

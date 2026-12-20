@@ -8667,3 +8667,15 @@ Snapshot UTC,Event ID,Commence Time UTC,Team,Opponent,Home/Away,Spread,Game Tota
 2026-12-20T20:03:05+00:00,b34897a0368d570291d44e176c0c2331,2026-12-21T01:20:00Z,DET,MIN,AWAY,3.5,45.5,21.0,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,360,140,2
 2026-12-20T20:03:05+00:00,b2759105c27a25289ea1938f290c50fd,2026-12-22T01:15:00Z,KC,NE,HOME,-10.5,37.0,23.75,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,360,140,2
 2026-12-20T20:03:05+00:00,b2759105c27a25289ea1938f290c50fd,2026-12-22T01:15:00Z,NE,KC,AWAY,10.5,37.0,13.25,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,360,140,2
+2026-12-20T23:03:01+00:00,d8cd12e7684fa2aa39f5b188ef6e62e0,2026-12-20T21:05:23Z,ARI,NYJ,HOME,20.5,36.5,8.0,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,d8cd12e7684fa2aa39f5b188ef6e62e0,2026-12-20T21:05:23Z,NYJ,ARI,AWAY,-20.5,36.5,28.5,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,9f507007b9c0a7082c1471a5fa841336,2026-12-20T21:25:23Z,LV,DEN,HOME,1.5,60.5,29.5,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,9f507007b9c0a7082c1471a5fa841336,2026-12-20T21:25:23Z,DEN,LV,AWAY,-1.5,60.5,31.0,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,77396e9d565860fbfd05779028223a8a,2026-12-20T21:25:36Z,LAR,DAL,HOME,1.5,46.5,22.5,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,77396e9d565860fbfd05779028223a8a,2026-12-20T21:25:36Z,DAL,LAR,AWAY,-1.5,46.5,24.0,6,BetMGM | BetRivers | Bovada | DraftKings | FanDuel | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,b34897a0368d570291d44e176c0c2331,2026-12-21T01:20:00Z,MIN,DET,HOME,-3.5,46.5,25.0,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,b34897a0368d570291d44e176c0c2331,2026-12-21T01:20:00Z,DET,MIN,AWAY,3.5,46.5,21.5,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,b2759105c27a25289ea1938f290c50fd,2026-12-22T01:15:00Z,KC,NE,HOME,-10.5,37.0,23.75,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,b2759105c27a25289ea1938f290c50fd,2026-12-22T01:15:00Z,NE,KC,AWAY,10.5,37.0,13.25,9,BetMGM | BetOnline.ag | BetRivers | BetUS | Bovada | DraftKings | FanDuel | LowVig.ag | MyBookie.ag,358,142,2
+2026-12-20T23:03:01+00:00,3f226ec5402c6ec4d84a59be80c2fa67,2026-12-25T01:15:00Z,PHI,HOU,HOME,8.5,37.5,14.5,2,DraftKings | FanDuel,358,142,2
+2026-12-20T23:03:01+00:00,3f226ec5402c6ec4d84a59be80c2fa67,2026-12-25T01:15:00Z,HOU,PHI,AWAY,-8.5,37.5,23.0,2,DraftKings | FanDuel,358,142,2

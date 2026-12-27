@@ -174,7 +174,9 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
     use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")
     with st.popover("Update context / sources"):
         context_upload=st.file_uploader("Optional updated game context CSV",type="csv",key="spy_context_csv")
-        if str(slate_date) == "2026-12-20":
+        if str(slate_date) == "2026-12-27":
+            st.caption("Dec 27: MySportsWeather opening totals and Sunday kickoff wind/gusts and rain probability; latest matching NUKE consensus current totals; KrashBoard Dec 27 9:33 AM ET game-window rainfall. Atlanta fields show outdoor conditions if the roof opens; roof position is unconfirmed. Weather checked at 17:17 UTC. Light rain is possible in Baltimore, Pittsburgh and Miami; no automatic passing weather penalty.")
+        elif str(slate_date) == "2026-12-20":
             st.caption("Week 15 (Dec 20): MySportsWeather opening totals and Sunday kickoff forecasts; latest matching NUKE consensus current totals; KrashBoard Dec 19 11:23 PM ET game-window precipitation estimates. Houston and Arizona weather is the outside forecast if the roof opens. Roof status is unconfirmed.")
         elif str(slate_date) == "2026-12-13":
             st.caption("Week 14 (Dec 13): MySportsWeather opening totals and Sunday kickoff forecasts; NUKE consensus current totals; KrashBoard Dec 10 9:07 AM ET game-window rain estimates.")

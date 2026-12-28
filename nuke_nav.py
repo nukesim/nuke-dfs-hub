@@ -35,6 +35,7 @@ def render_nav():
     with st.sidebar:
         st.page_link("pages/14_NUKE_SIM.py", label="NFL Sim", icon="🏈")
         st.page_link("pages/21_NFL_SPY.py", label="NFL SPY Builder", icon="🎯")
+        st.page_link("pages/24_NFL_PLAYOFF_BESTBALL.py", label="NFL Playoff Bestball", icon="🏆")
         st.page_link("pages/13_SHOWDOWN_SIM.py", label="NFL Showdown Sim", icon="⚡")
         st.page_link("pages/15_PGA_SIM.py", label="PGA Sim", icon="⛳")
         st.page_link("pages/22_PGA_BESTBALL.py", label="PGA Bestball Tool", icon="⛳")
@@ -63,3 +64,4 @@ def render_nav():
         st.caption("NUKE DFS is an independent fantasy sports research and lineup-building tool. It is not affiliated with or endorsed by DraftKings, FanDuel, or the NFL. Simulations and model outputs are estimates and do not guarantee outcomes or winnings. Play responsibly and follow applicable laws and platform rules.")
 
 # Streamlit Cloud nav refresh marker: 2026-10-17 UFC single-entry deploy
+

@@ -1,0 +1,270 @@
+{
+  "season": 2026,
+  "source": "https://kalshi.com/nfl/playoff-bracket",
+  "sourceUpdated": "2026-12-28 09:36 America/New_York",
+  "retrieved": "2026-12-28",
+  "status": "Projected field \u2014 not official",
+  "rosterSize": 10,
+  "teams": [
+    {
+      "code": "BUF",
+      "name": "Buffalo Bills",
+      "conf": "AFC",
+      "seed": 1,
+      "odds": 40
+    },
+    {
+      "code": "DEN",
+      "name": "Denver Broncos",
+      "conf": "AFC",
+      "seed": 2,
+      "odds": 10
+    },
+    {
+      "code": "JAC",
+      "name": "Jacksonville Jaguars",
+      "conf": "AFC",
+      "seed": 3,
+      "odds": 20
+    },
+    {
+      "code": "CIN",
+      "name": "Cincinnati Bengals",
+      "conf": "AFC",
+      "seed": 4,
+      "odds": 11
+    },
+    {
+      "code": "KC",
+      "name": "Kansas City Chiefs",
+      "conf": "AFC",
+      "seed": 5,
+      "odds": 14
+    },
+    {
+      "code": "PIT",
+      "name": "Pittsburgh Steelers",
+      "conf": "AFC",
+      "seed": 6,
+      "odds": 2
+    },
+    {
+      "code": "NE",
+      "name": "New England Patriots",
+      "conf": "AFC",
+      "seed": 7,
+      "odds": 4
+    },
+    {
+      "code": "SF",
+      "name": "San Francisco 49ers",
+      "conf": "NFC",
+      "seed": 1,
+      "odds": 44
+    },
+    {
+      "code": "CHI",
+      "name": "Chicago Bears",
+      "conf": "NFC",
+      "seed": 2,
+      "odds": 18
+    },
+    {
+      "code": "NYG",
+      "name": "New York Giants",
+      "conf": "NFC",
+      "seed": 3,
+      "odds": 3
+    },
+    {
+      "code": "CAR",
+      "name": "Carolina Panthers",
+      "conf": "NFC",
+      "seed": 4,
+      "odds": 5
+    },
+    {
+      "code": "DET",
+      "name": "Detroit Lions",
+      "conf": "NFC",
+      "seed": 5,
+      "odds": 10
+    },
+    {
+      "code": "MIN",
+      "name": "Minnesota Vikings",
+      "conf": "NFC",
+      "seed": 6,
+      "odds": 6
+    },
+    {
+      "code": "SEA",
+      "name": "Seattle Seahawks",
+      "conf": "NFC",
+      "seed": 7,
+      "odds": 14
+    }
+  ],
+  "allTeams": [
+    {
+      "code": "ARI",
+      "name": "Arizona Cardinals",
+      "conf": "NFC"
+    },
+    {
+      "code": "ATL",
+      "name": "Atlanta Falcons",
+      "conf": "NFC"
+    },
+    {
+      "code": "BAL",
+      "name": "Baltimore Ravens",
+      "conf": "AFC"
+    },
+    {
+      "code": "BUF",
+      "name": "Buffalo Bills",
+      "conf": "AFC"
+    },
+    {
+      "code": "CAR",
+      "name": "Carolina Panthers",
+      "conf": "NFC"
+    },
+    {
+      "code": "CHI",
+      "name": "Chicago Bears",
+      "conf": "NFC"
+    },
+    {
+      "code": "CIN",
+      "name": "Cincinnati Bengals",
+      "conf": "AFC"
+    },
+    {
+      "code": "CLE",
+      "name": "Cleveland Browns",
+      "conf": "AFC"
+    },
+    {
+      "code": "DAL",
+      "name": "Dallas Cowboys",
+      "conf": "NFC"
+    },
+    {
+      "code": "DEN",
+      "name": "Denver Broncos",
+      "conf": "AFC"
+    },
+    {
+      "code": "DET",
+      "name": "Detroit Lions",
+      "conf": "NFC"
+    },
+    {
+      "code": "GB",
+      "name": "Green Bay Packers",
+      "conf": "NFC"
+    },
+    {
+      "code": "HOU",
+      "name": "Houston Texans",
+      "conf": "AFC"
+    },
+    {
+      "code": "IND",
+      "name": "Indianapolis Colts",
+      "conf": "AFC"
+    },
+    {
+      "code": "JAC",
+      "name": "Jacksonville Jaguars",
+      "conf": "AFC"
+    },
+    {
+      "code": "KC",
+      "name": "Kansas City Chiefs",
+      "conf": "AFC"
+    },
+    {
+      "code": "LAC",
+      "name": "Los Angeles Chargers",
+      "conf": "AFC"
+    },
+    {
+      "code": "LAR",
+      "name": "Los Angeles Rams",
+      "conf": "NFC"
+    },
+    {
+      "code": "LV",
+      "name": "Las Vegas Raiders",
+      "conf": "AFC"
+    },
+    {
+      "code": "MIA",
+      "name": "Miami Dolphins",
+      "conf": "AFC"
+    },
+    {
+      "code": "MIN",
+      "name": "Minnesota Vikings",
+      "conf": "NFC"
+    },
+    {
+      "code": "NE",
+      "name": "New England Patriots",
+      "conf": "AFC"
+    },
+    {
+      "code": "NO",
+      "name": "New Orleans Saints",
+      "conf": "NFC"
+    },
+    {
+      "code": "NYG",
+      "name": "New York Giants",
+      "conf": "NFC"
+    },
+    {
+      "code": "NYJ",
+      "name": "New York Jets",
+      "conf": "AFC"
+    },
+    {
+      "code": "PHI",
+      "name": "Philadelphia Eagles",
+      "conf": "NFC"
+    },
+    {
+      "code": "PIT",
+      "name": "Pittsburgh Steelers",
+      "conf": "AFC"
+    },
+    {
+      "code": "SEA",
+      "name": "Seattle Seahawks",
+      "conf": "NFC"
+    },
+    {
+      "code": "SF",
+      "name": "San Francisco 49ers",
+      "conf": "NFC"
+    },
+    {
+      "code": "TB",
+      "name": "Tampa Bay Buccaneers",
+      "conf": "NFC"
+    },
+    {
+      "code": "TEN",
+      "name": "Tennessee Titans",
+      "conf": "AFC"
+    },
+    {
+      "code": "WAS",
+      "name": "Washington Commanders",
+      "conf": "NFC"
+    }
+  ]
+}

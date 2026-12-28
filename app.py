@@ -10,6 +10,7 @@ st.markdown("### 🏈 NFL NUKE Simulator")
 st.write("The manual NFL Hand Builder has been retired. NFL DFS lineups are created using the NUKE simulator's player pool, correlated slate simulations, contest simulations, and tournament portfolio builder.")
 st.page_link("pages/14_NUKE_SIM.py", label="Open NFL Sim", icon="☢️", use_container_width=True)
 st.page_link("pages/21_NFL_SPY.py", label="Open NFL SPY Builder", icon="🎯", use_container_width=True)
+st.page_link("pages/24_NFL_PLAYOFF_BESTBALL.py", label="Open NFL Playoff Bestball", icon="🏆", use_container_width=True)
 st.divider()
 st.markdown("### More simulators")
 p1,p2,p3=st.columns(3)
@@ -24,3 +25,4 @@ with p2:
 with p3:
     st.page_link("pages/17_MMA_SIM.py", label="MMA 150-Max", icon="🥊")
     st.page_link("pages/19_UFC_SINGLE_ENTRY.py", label="UFC Single Entry", icon="🎯")
+

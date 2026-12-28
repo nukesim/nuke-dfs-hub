@@ -4,6 +4,8 @@ Open **NFL Playoff Bestball** in the sidebar. This page has its own ADP,
 bracket and draft state; other simulators and bestball tools are unchanged.
 
 - Ten picks; five starters: QB, RB, two W/T, one RB-or-W/T flex.
+- Confirmed advancement: Wild Card 2 of 6; Divisional 1 of 10; Conference
+  1 of 10; a 375-entry Super Bowl final.
 - Original supplied Underdog CSV, including its 2026 team assignments.
 - Kalshi projected seeds and conference odds captured December 28, 2026,
   09:36 ET: <https://kalshi.com/nfl/playoff-bracket>.
@@ -15,9 +17,17 @@ bracket and draft state; other simulators and bestball tools are unchanged.
 - Early-round legal coverage uses exhaustive NFL reseeding and pairwise
   strengths fitted to conference-winner prices. These are derived model
   probabilities, not Kalshi quotes for individual rounds.
-- Fit ranks marginal expected final slots, full-final-lineup gains, supplied
-  relative positional projection strength, QB/receiver stacks and ADP timing. It is a
-  heuristic, with no contest-win or advancement-probability claim.
+- Fit prioritizes Wild Card scoring strength, missing starting positions,
+  best-ball depth and the ability to finish five scoring slots with the picks
+  left. Picks that preserve that ability rank ahead of picks that cannot.
+  Additional bye-team picks receive escalating penalties while R1 is incomplete.
+  Within those constraints it rewards final-lineup paths, relative CSV strength,
+  QB/receiver stacks and ADP timing. A bye-team QB needs a Wild Card QB partner.
+- Five Wild Card starters and seven positive-projection scoring players are
+  heuristic build targets, not contest eligibility rules or a claimed advance
+  probability. Full coverage alone does not imply a top-two first-round score.
+  The supplied projection's time horizon is unverified, so relative player
+  strength is a proxy rather than a fabricated per-game fantasy forecast.
 - Configurable draft size/seat. Six-person snake is the default and must be
   changed if the actual room differs. One Draft action advances one own pick;
   X marks a player unavailable without changing the own-pick counter.
@@ -28,7 +38,7 @@ bracket and draft state; other simulators and bestball tools are unchanged.
 - Portfolio is browser-local, with no cloud synchronization. No user drafts
   ship in the repository. Storage failures are visible and backups still work.
 
-The CSV projection's time horizon and the full scoring/advancement rules were
+The CSV projection's time horizon and the full scoring rules were
 not supplied. Projections remain labeled as supplied, never converted into
 per-game fantasy estimates. Matchup-completion probabilities do not estimate
 first place: scoring, opponents, duplication and entry survival are unmodeled.
@@ -45,3 +55,6 @@ Engine tests enumerate all tested position mixes, NFL reseeding paths, byes,
 market normalization, zero odds, legal flex behavior, snake picks, CSV parsing,
 repair feasibility and recommendation gains. The loader checks source columns,
 numeric values, script-safe JSON and required injection markers.
+Regression tests cover SF-heavy drafts, insufficient picks after another bye,
+the missing Wild Card QB on the last pick, excluded/zero-projection repairs,
+edited bye seeds, and retaining bye-team upside once R1 coverage exists.

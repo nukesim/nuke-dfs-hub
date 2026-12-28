@@ -34,10 +34,31 @@ function finishPath(roster,available,s,room=10-roster.length){
  while(!coverage(selected).full&&added.length<room){const before=coverage(selected).slots;const p=pool.find(p=>!added.includes(p)&&coverage([...selected,p]).slots>before);if(!p)break;selected.push(p);added.push(p);}
  return {...c,canFinish:coverage(selected).full,needed:5-c.slots,added};
 }
+const ADVANCEMENT=Object.freeze([{round:'Wild Card',advance:2,group:6,label:'2 of 6 advance'},{round:'Divisional',advance:1,group:10,label:'1 of 10 advances'},{round:'Conference',advance:1,group:10,label:'1 of 10 advances'},{round:'Super Bowl',finalists:375,label:'375-entry final'}]);
+function wildcardReadiness(roster,teams,available,opts={}){
+ const playing=new Set(teams.filter(t=>t.seed!==1).map(t=>t.code)),byes=new Set(teams.filter(t=>t.seed===1).map(t=>t.code));
+ const active=roster.filter(p=>playing.has(p.team)&&p.points>0),c=coverage(active),room=Math.max(0,10-roster.length),needed=5-c.slots;
+ const ids=new Set(roster.map(p=>p.id));let pool=(available||[]).filter(p=>playing.has(p.team)&&p.points>0&&!ids.has(p.id));
+ pool=[...new Map(pool.map(p=>[p.id,p])).values()];const selected=active.slice(),added=[];
+ while(!coverage(selected).full&&added.length<room){const before=coverage(selected).slots,p=pool.find(p=>!added.includes(p)&&coverage([...selected,p]).slots>before);if(!p)break;selected.push(p);added.push(p);}
+ const canComplete=Array.isArray(available)?coverage(selected).full:needed<=room;
+ const target=Math.max(5,Math.min(10,opts.target||7));
+ return {...c,players:active,byeCount:roster.filter(p=>byes.has(p.team)).length,room,needed,slack:room-needed,canComplete,added,target,depthNeeded:Math.max(0,target-active.length),depthPossible:Math.min(10,active.length+Math.min(room,pool.length))>=target};
+}
+function wildcardValue(players,quality){
+ const pool=players.slice().sort((a,b)=>(quality[b.id]||0)-(quality[a.id]||0)),used=new Set();let value=0;
+ for(const [positions,weight] of [[['QB'],1.2],[['RB'],1],[['W/T'],1],[['W/T'],1],[['RB','W/T'],1]]){
+  const p=pool.find(p=>!used.has(p.id)&&positions.includes(p.pos));if(p){used.add(p.id);value+=weight*(quality[p.id]||0);}
+ }
+ // Depth improves best-ball options, but a pile of extra QBs is not skill depth.
+ const depth=pool.filter(p=>!used.has(p.id)).slice(0,2).reduce((s,p)=>s+(p.pos==='QB'?.025:.08)*(quality[p.id]||0),0);
+ return value+depth;
+}
 function recommend(players,roster,teams,opts={}){
  const sc=scenarios(teams),base=evaluate(roster,sc),room=10-roster.length;if(room<=0)return [];
- const field=new Set(teams.map(t=>t.code));const eligible=players.filter(p=>field.has(p.team));
- const quality={};for(const pos of POS){const ps=eligible.filter(p=>p.pos===pos&&p.points>0),top=Math.max(1,...ps.map(p=>p.points));ps.forEach(p=>quality[p.id]=p.points/top);}
+ const field=new Set(teams.map(t=>t.code));const eligible=players.filter(p=>field.has(p.team)&&p.points>0&&!roster.some(r=>r.id===p.id));
+ const quality={};for(const pos of POS){const ps=[...eligible,...roster].filter(p=>p.pos===pos&&p.points>0),top=Math.max(1,...ps.map(p=>p.points));ps.forEach(p=>quality[p.id]=p.points/top);}
+ const wc=wildcardReadiness(roster,teams,eligible),wcValue=wildcardValue(wc.players,quality);
  const pick=Number(opts.pick)||1,next=Number(opts.next)||pick+6;
  return eligible.map(p=>{
   const after=evaluate([...roster,p],sc),gain=after.slots-base.slots,fullGain=after.full-base.full;
@@ -48,13 +69,24 @@ function recommend(players,roster,teams,opts={}){
   // Penalize big reaches beyond the next turn: a late depth piece should not
   // displace premium early talent just because its team has a high SB price.
   const q=quality[p.id]||0,reach=Number.isFinite(p.adp)?Math.min(1,Math.max(0,p.adp-next)/Math.max(12,2*(opts.size||6))):.5;
-  const score=100*(.48*gain*(.25+.75*q)+.85*fullGain*(.5+.5*q)+.18*sb*q+.07*Number(stack)*sb+.035*value+.035*(1-availableNext)-.20*reach);
-  let reason=fullGain>.00001?'Completes '+(fullGain*100).toFixed(1)+'% of SB paths':gain>.001?'Improves expected SB starters': 'Little added SB coverage';
+  const sbScore=100*(.48*gain*(.25+.75*q)+.85*fullGain*(.5+.5*q)+.18*sb*q+.07*Number(stack)*sb+.035*value+.035*(1-availableNext)-.20*reach);
+  const afterWc=wildcardReadiness([...roster,p],teams,eligible),bye=team.seed===1,wcGain=afterWc.slots-wc.slots;
+  const strengthGain=Math.max(0,wildcardValue(afterWc.players,quality)-wcValue);
+  const completesWc=!wc.full&&afterWc.full;
+  const byePenalty=bye?5*Math.pow(Math.max(0,afterWc.byeCount-1),2)*(wc.full?.35:1):0;
+  const deadlinePenalty=bye&&!wc.full?12*Math.max(0,3-afterWc.slack):0;
+  const impossiblePenalty=afterWc.canComplete?0:220;
+  const score=sbScore+45*strengthGain+8*wcGain+12*Number(completesWc)-byePenalty-deadlinePenalty-impossiblePenalty;
+  let reason=bye?'Wild Card bye · zero R1 points':wcGain>0?'Fills Wild Card '+(p.pos==='W/T'?'W/T / FLEX':p.pos+' / starting')+' slot':strengthGain>.001?'Improves Wild Card lineup / depth':'No added Wild Card scoring value';
+  if(completesWc)reason='Completes five Wild Card starters';
+  if(!afterWc.canComplete)reason+=' · cannot finish five R1 starters';
+  else if(bye&&!wc.full&&afterWc.slack<=1)reason+=' · too few spare picks for R1';
+  if(fullGain>.00001)reason+=' · completes '+(fullGain*100).toFixed(1)+'% SB paths';
   if(stack)reason+=' · QB/receiver stack';
   if(Number.isFinite(p.adp)&&p.adp<pick-5)reason+=' · past ADP';
   if(reach>.4)reason+=' · likely available later';
-  return {...p,score,fullGain,slotGain:gain,sb,availableNext,reason,fullAfter:after.full};
- }).sort((a,b)=>b.score-a.score||(a.adp??1e6)-(b.adp??1e6));
+  return {...p,score,fullGain,slotGain:gain,sb,availableNext,reason,fullAfter:after.full,bye,wcGain,wcStrengthGain:strengthGain,wcSlotsAfter:afterWc.slots,wcCanComplete:afterWc.canComplete};
+ }).sort((a,b)=>Number(b.wcCanComplete)-Number(a.wcCanComplete)||b.score-a.score||(a.adp??1e6)-(b.adp??1e6));
 }
 function conferenceOutcomes(teams,strength){
  const bySeed=teams.slice().sort((a,b)=>a.seed-b.seed);if(bySeed.length!==7)throw Error('Seven teams required.');
@@ -100,6 +132,6 @@ function normalizePlayers(rows,allTeams){
  const names=Object.fromEntries(allTeams.map(t=>[t.name,t.code])),seen=new Set();
  return rows.flatMap(r=>{const id=r.playerId||r.id,name=(r.firstName+' '+r.lastName).trim(),pos=r.slotName.trim(),team=names[r.teamName.trim()]||'';if(!id||!name||!POS.includes(pos)||seen.has(id))return [];seen.add(id);const adp=Number(r.adp),points=Number(r.projectedPoints);return [{id,name,pos,team,teamName:r.teamName,adp:Number.isFinite(adp)&&adp>0?adp:null,points:Number.isFinite(points)&&points>=0?points:0}];});
 }
-const api={counts,coverage,lineup,validateTeams,scenarios,evaluate,nextPick,probabilitySurvives,finishPath,recommend,conferenceOutcomes,fitConference,roundCoverage,parseCSV,normalizePlayers};
+const api={counts,coverage,lineup,validateTeams,scenarios,evaluate,nextPick,probabilitySurvives,finishPath,wildcardReadiness,wildcardValue,ADVANCEMENT,recommend,conferenceOutcomes,fitConference,roundCoverage,parseCSV,normalizePlayers};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.Playoff=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

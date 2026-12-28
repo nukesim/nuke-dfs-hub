@@ -76,3 +76,41 @@ test('CSV preserves supplied 2026 teams and quoted names; missing numbers never 
 test('zero-weight teams and asymmetric odds calibrate without nonfinite values',()=>{
  const ts=structuredClone(D.teams.filter(t=>t.conf==='AFC'));ts.forEach((t,i)=>t.odds=i===6?100:0);const fit=E.fitConference(ts);assert.ok(fit.error<.0001,fit.error);assert.ok(fit.paths.every(p=>Number.isFinite(p.p)));
 });
+const named=name=>{const v=P.find(p=>p.name===name);assert.ok(v,name);return v;};
+const sfFour=()=>['Brock Purdy','Christian McCaffrey','George Kittle','Mike Evans'].map(named);
+test('SF-heavy roster recommends Wild Card scorers ahead of another bye-stack piece',()=>{
+ const r=sfFour(),cs=E.recommend(P.filter(p=>p.points>0),r,D.teams,{pick:25,next:36,size:6});
+ const extraSf=cs.find(p=>p.name==='Deebo Samuel'),activeQb=cs.find(p=>p.name==='Caleb Williams');
+ assert.equal(extraSf.bye,true);assert.equal(extraSf.wcGain,0);assert.ok(activeQb.score>extraSf.score);assert.equal(cs[0].bye,false);
+ assert.match(extraSf.reason,/zero R1 points/);
+});
+test('sixth bye player cannot crowd out the five remaining first-round scoring slots',()=>{
+ const r=[...sfFour(),named('Deebo Samuel')],cs=E.recommend(P,r,D.teams,{pick:36,next:37});
+ const wc=E.wildcardReadiness(r,D.teams,P);assert.equal(wc.slots,0);assert.equal(wc.needed,5);assert.equal(wc.slack,0);
+ assert.equal(cs.find(p=>p.name==='Josh Allen').wcCanComplete,false);
+ assert.equal(cs.find(p=>p.name==='Caleb Williams').wcCanComplete,true);
+ let blocked=false;for(const p of cs){if(!p.wcCanComplete)blocked=true;else assert.equal(blocked,false);}
+});
+test('last pick repairs the missing Wild Card QB even with an existing bye-team QB',()=>{
+ const r=[...sfFour(),...['Jahmyr Gibbs',"D'Andre Swift",'Amon-Ra St. Brown','Rome Odunze','Chuba Hubbard'].map(named)];
+ const cs=E.recommend(P,r,D.teams,{pick:60,next:61});
+ assert.equal(E.wildcardReadiness(r,D.teams,P).slots,4);assert.equal(cs[0].pos,'QB');assert.equal(cs[0].bye,false);assert.equal(cs[0].wcSlotsAfter,5);assert.match(cs[0].reason,/Completes five Wild Card/);
+});
+test('opening-round repairs require actual available positive-projection players',()=>{
+ const r=sfFour(),pool=[p('QB','CHI'),p('RB','CHI'),p('W/T','CHI'),p('W/T','CHI',1),p('RB','CHI',1)];
+ assert.equal(E.wildcardReadiness(r,D.teams,pool).canComplete,true);
+ assert.equal(E.wildcardReadiness(r,D.teams,pool.slice(1)).canComplete,false);
+ assert.equal(E.wildcardReadiness(r,D.teams,[{...pool[0],points:0},...pool.slice(1)]).canComplete,false);
+ const wc=E.wildcardReadiness([p('QB','GB'),p('QB','BUF'),p('QB','SF')],D.teams,pool);assert.equal(wc.active,0);assert.equal(wc.byeCount,2);
+});
+test('bye handling follows edited seeds, and SF is not banned once first-round coverage exists',()=>{
+ const edited=structuredClone(D.teams);edited.find(t=>t.code==='SF').seed=2;edited.find(t=>t.code==='CHI').seed=1;
+ assert.equal(E.wildcardReadiness(sfFour(),edited,P).slots,4);
+ const r=['Caleb Williams',"D'Andre Swift",'Rome Odunze','Luther Burden','Amon-Ra St. Brown'].map(named);
+ assert.equal(E.wildcardReadiness(r,D.teams,P).full,true);
+ const cs=E.recommend(P,r,D.teams,{pick:36,next:37}),sf=cs.find(p=>p.name==='Christian McCaffrey');assert.equal(sf.wcCanComplete,true);assert.ok(sf.score>0);
+});
+test('confirmed advancement structure reaches the 375-entry final',()=>{
+ assert.deepEqual(E.ADVANCEMENT.slice(0,3).map(r=>[r.advance,r.group]),[[2,6],[1,10],[1,10]]);
+ close(112500*E.ADVANCEMENT.slice(0,3).reduce((s,r)=>s*r.advance/r.group,1),375);assert.equal(E.ADVANCEMENT[3].finalists,375);
+});

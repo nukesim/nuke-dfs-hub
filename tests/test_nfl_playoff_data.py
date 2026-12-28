@@ -20,7 +20,6 @@ class PlayoffDataTest(unittest.TestCase):
         html = render_playoff_html(ASSETS)
         self.assertNotIn("/*NUKE_PLAYOFF_DATA*/ null", html)
         self.assertIn('"firstName"', (ASSETS / "nfl_playoff_2026_adp.csv").read_text())
-        self.assertIn("roster-aware", html.lower())
 
     def test_payload_cannot_close_its_script(self):
         with tempfile.TemporaryDirectory() as folder:

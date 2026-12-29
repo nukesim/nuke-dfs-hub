@@ -1,0 +1,30 @@
+name: PGA Bestball participation regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - assets/pga_bestball_2027.html
+      - data/pga_bestball_research_2027.json
+      - pages/22_PGA_BESTBALL.py
+      - tools/refresh_pga_bestball_research.py
+      - tests/test_pga_bestball_model.cjs
+  pull_request:
+    paths:
+      - assets/pga_bestball_2027.html
+      - data/pga_bestball_research_2027.json
+      - pages/22_PGA_BESTBALL.py
+      - tools/refresh_pga_bestball_research.py
+      - tests/test_pga_bestball_model.cjs
+jobs:
+  participation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node --test tests/test_pga_bestball_model.cjs
+      - run: python -m py_compile tools/refresh_pga_bestball_research.py pages/22_PGA_BESTBALL.py

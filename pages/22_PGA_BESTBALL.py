@@ -30,17 +30,8 @@ st.markdown("""
 asset = Path(__file__).resolve().parents[1] / "assets" / "pga_bestball_2027.html"
 if asset.is_file():
     html = asset.read_text(encoding="utf-8")
-    marker = '/*NUKE_HISTORY_PAYLOAD*/ {"seasons":[],"errors":["Archive unavailable; using individually checked fallback records."]}'
-    if marker in html:
-        try:
-            from pga_bestball_history import historical_payload
-            payload = historical_payload()
-            # Do not allow source text to close the iframe script tag.
-            data = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
-            html = html.replace(marker, "/*NUKE_HISTORY_PAYLOAD*/ " + data, 1)
-        except Exception:
-            # Standalone verified fallback stays in the asset.
-            pass
+    # The asset includes a versioned research snapshot, including official 2026
+    # player results. A live archive failure must not silently change rankings.
     # Inject only a public Supabase project key. Never expose a service-role key.
     try:
         # The publishable key is intentionally public; authenticated row-level

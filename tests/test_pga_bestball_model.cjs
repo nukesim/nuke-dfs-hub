@@ -107,9 +107,17 @@ test('official and saved historical records remain available when no live archiv
   run("var p=players.find(p=>p.n==='John Parry')");
   assert.equal(run('historyRecords(p)[2026].kind'), 'official PGA Tour results');
   assert.equal(run("historyRecords(p)[2026].played.has('open')"), true);
+  assert.equal(run("historyFlag(p,events.find(e=>e.id==='open'),2026)"), 1);
   assert.equal(run("historyRecords(p)[2026].played.has('deere')"), false);
   run("p=players.find(p=>p.n==='Will Zalatoris')");
   assert.equal(run('events.every(e=>prob(p,e)===0)'), true);
+});
+
+test('positive official starts remain visible when a secondary calendar omits the event', () => {
+  const run = model();
+  assert.equal(run(`players.filter(p=>research2027.profiles[p.id]?.played.length).every(p=>{
+    const h=historyRecords(p)[2026]; return [...h.played].every(id=>h.available.has(id));
+  })`), true);
 });
 
 test('the starts dialog renders sources, qualification uncertainty and comparable counts', () => {

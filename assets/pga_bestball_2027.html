@@ -674,7 +674,7 @@ function initHistory(){
  for(let p of players){let records=historyById.get(p.id)||{};
   for(let a of research2027.history||[]){let played=a.players[p.id];if(played?.length)records[a.year]={year:a.year,available:new Set(a.available),played:new Set(played),source:a.source,kind:'saved leaderboard archive'}}
   let official=research2027.profiles?.[p.id],calendar=research2027.history?.find(h=>h.year===2026)?.available||[];
-  if(official?.played.length)records[2026]={year:2026,available:new Set(calendar),played:new Set(official.played),source:official.source,kind:'official PGA Tour results'};
+  if(official?.played.length)records[2026]={year:2026,available:new Set([...calendar,...official.played]),played:new Set(official.played),source:official.source,kind:'official PGA Tour results'};
   if(Object.keys(records).length)historyById.set(p.id,records)
  }
 }

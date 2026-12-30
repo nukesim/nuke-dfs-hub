@@ -1,8 +1,8 @@
 {
   "season": 2026,
   "source": "https://kalshi.com/nfl/playoff-bracket",
-  "sourceUpdated": "2026-12-28 09:36 America/New_York",
-  "retrieved": "2026-12-28",
+  "sourceUpdated": "2026-12-30 10:53 America/New_York",
+  "retrieved": "2026-12-30",
   "status": "Projected field \u2014 not official",
   "rosterSize": 10,
   "teams": [
@@ -11,98 +11,142 @@
       "name": "Buffalo Bills",
       "conf": "AFC",
       "seed": 1,
-      "odds": 40
+      "odds": 39,
+      "championshipQuote": "20%",
+      "playoffOdds": 100,
+      "byeOdds": 99
     },
     {
       "code": "DEN",
       "name": "Denver Broncos",
       "conf": "AFC",
       "seed": 2,
-      "odds": 10
+      "odds": 11,
+      "championshipQuote": "4%",
+      "playoffOdds": 100,
+      "byeOdds": 0
     },
     {
       "code": "JAC",
       "name": "Jacksonville Jaguars",
       "conf": "AFC",
       "seed": 3,
-      "odds": 20
+      "odds": 20,
+      "championshipQuote": "9%",
+      "playoffOdds": 100,
+      "byeOdds": 1
     },
     {
       "code": "CIN",
       "name": "Cincinnati Bengals",
       "conf": "AFC",
       "seed": 4,
-      "odds": 11
+      "odds": 11,
+      "championshipQuote": "5%",
+      "playoffOdds": 99.5,
+      "byeOdds": 0,
+      "playoffQuote": ">99%"
     },
     {
       "code": "KC",
       "name": "Kansas City Chiefs",
       "conf": "AFC",
       "seed": 5,
-      "odds": 14
+      "odds": 14,
+      "championshipQuote": "8%",
+      "playoffOdds": 99.5,
+      "byeOdds": 0,
+      "playoffQuote": ">99%"
     },
     {
       "code": "PIT",
       "name": "Pittsburgh Steelers",
       "conf": "AFC",
       "seed": 6,
-      "odds": 2
+      "odds": 2,
+      "championshipQuote": "<1%",
+      "playoffOdds": 82,
+      "byeOdds": 0
     },
     {
       "code": "NE",
       "name": "New England Patriots",
       "conf": "AFC",
       "seed": 7,
-      "odds": 4
+      "odds": 4,
+      "championshipQuote": "2%",
+      "playoffOdds": 80,
+      "byeOdds": 0
     },
     {
       "code": "SF",
       "name": "San Francisco 49ers",
       "conf": "NFC",
       "seed": 1,
-      "odds": 44
+      "odds": 45,
+      "championshipQuote": "29%",
+      "playoffOdds": 100,
+      "byeOdds": 84
     },
     {
       "code": "CHI",
       "name": "Chicago Bears",
       "conf": "NFC",
       "seed": 2,
-      "odds": 18
-    },
-    {
-      "code": "NYG",
-      "name": "New York Giants",
-      "conf": "NFC",
-      "seed": 3,
-      "odds": 3
+      "odds": 18,
+      "championshipQuote": "10%",
+      "playoffOdds": 100,
+      "byeOdds": 11
     },
     {
       "code": "CAR",
       "name": "Carolina Panthers",
       "conf": "NFC",
+      "seed": 3,
+      "odds": 6,
+      "championshipQuote": "2%",
+      "playoffOdds": 100,
+      "byeOdds": 0
+    },
+    {
+      "code": "NYG",
+      "name": "New York Giants",
+      "conf": "NFC",
       "seed": 4,
-      "odds": 5
+      "odds": 3,
+      "championshipQuote": "2%",
+      "playoffOdds": 77,
+      "byeOdds": 0
     },
     {
       "code": "DET",
       "name": "Detroit Lions",
       "conf": "NFC",
       "seed": 5,
-      "odds": 10
+      "odds": 11,
+      "championshipQuote": "5%",
+      "playoffOdds": 100,
+      "byeOdds": 5
     },
     {
       "code": "MIN",
       "name": "Minnesota Vikings",
       "conf": "NFC",
       "seed": 6,
-      "odds": 6
+      "odds": 6,
+      "championshipQuote": "3%",
+      "playoffOdds": 96,
+      "byeOdds": 0
     },
     {
       "code": "SEA",
       "name": "Seattle Seahawks",
       "conf": "NFC",
       "seed": 7,
-      "odds": 14
+      "odds": 14,
+      "championshipQuote": "8%",
+      "playoffOdds": 93,
+      "byeOdds": 0
     }
   ],
   "allTeams": [
@@ -266,5 +310,8 @@
       "name": "Washington Commanders",
       "conf": "NFC"
     }
-  ]
+  ],
+  "adpRetrieved": "2026-12-28",
+  "qualificationSource": "https://amp.nfl.com/news/nfl-postseason-probabilities-how-week-17-can-impact-afc-nfc-playoff-pictures",
+  "qualificationUpdated": "2026-12-29 15:00 America/New_York"
 }

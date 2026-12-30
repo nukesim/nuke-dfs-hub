@@ -21,7 +21,7 @@ test('all position mixtures agree with exhaustive legal lineup enumeration',()=>
 });
 test('49 cross-conference outcomes sum to one, normalizing AFC 101%',()=>{
  const sc=E.scenarios(D.teams);assert.equal(sc.length,49);close(sc.reduce((s,x)=>s+x.p,0),1);assert.ok(sc.every(x=>x.a!==x.n));
- close(sc.find(s=>s.a==='BUF'&&s.n==='SF').p,.4/1.01*.44);
+ close(sc.find(s=>s.a==='BUF'&&s.n==='SF').p,.39/1.01*.45/1.03);
  const r=[p('QB'),p('RB'),p('W/T','SF'),p('W/T','SF',1),p('RB','SF')],v=E.evaluate(r,sc);
  close(v.full,sc.find(s=>s.a==='BUF'&&s.n==='SF').p);
  assert.equal(E.evaluate([p('QB','GB')],sc).slots,0);
@@ -78,10 +78,10 @@ test('zero-weight teams and asymmetric odds calibrate without nonfinite values',
 });
 const named=name=>{const v=P.find(p=>p.name===name);assert.ok(v,name);return v;};
 const sfFour=()=>['Brock Purdy','Christian McCaffrey','George Kittle','Mike Evans'].map(named);
-test('SF-heavy roster recommends Wild Card scorers ahead of another bye-stack piece',()=>{
- const r=sfFour(),cs=E.recommend(P.filter(p=>p.points>0),r,D.teams,{pick:25,next:36,size:6});
+test('SF-heavy roster: survival mode protects R1 while final mode can secure a fifth SF starter',()=>{
+ const r=sfFour(),pool=P.filter(p=>p.points>0),cs=E.recommend(pool,r,D.teams,{pick:25,next:36,size:6,strategy:'survival'}),final=E.recommend(pool,r,D.teams,{pick:25,next:36,size:6,strategy:'final'});
  const extraSf=cs.find(p=>p.name==='Deebo Samuel'),activeQb=cs.find(p=>p.name==='Caleb Williams');
- assert.equal(extraSf.bye,true);assert.equal(extraSf.wcGain,0);assert.ok(activeQb.score>extraSf.score);assert.equal(cs[0].bye,false);
+ assert.equal(extraSf.bye,true);assert.equal(extraSf.wcGain,0);assert.equal(activeQb.wcCanComplete,true);assert.equal(cs[0].bye,false);assert.equal(final[0].team,'SF');assert.ok(final[0].fullGain>.4);assert.ok(final[0].wcCanComplete);
  assert.match(extraSf.reason,/zero R1 points/);
 });
 test('sixth bye player cannot crowd out the five remaining first-round scoring slots',()=>{
@@ -113,4 +113,53 @@ test('bye handling follows edited seeds, and SF is not banned once first-round c
 test('confirmed advancement structure reaches the 375-entry final',()=>{
  assert.deepEqual(E.ADVANCEMENT.slice(0,3).map(r=>[r.advance,r.group]),[[2,6],[1,10],[1,10]]);
  close(112500*E.ADVANCEMENT.slice(0,3).reduce((s,r)=>s*r.advance/r.group,1),375);assert.equal(E.ADVANCEMENT[3].finalists,375);
+});
+
+test('latest bracket, market and NFL qualification inputs match source snapshot',()=>{
+ assert.equal(D.retrieved,'2026-12-30');
+ assert.equal(D.adpRetrieved,'2026-12-28');
+ const teams=Object.fromEntries(D.teams.map(t=>[t.code,t]));
+ assert.equal(teams.CAR.seed,3);assert.equal(teams.NYG.seed,4);
+ assert.equal(teams.BUF.odds,39);assert.equal(teams.SF.odds,45);
+ assert.equal(teams.SF.championshipQuote,'29%');assert.equal(teams.PIT.championshipQuote,'<1%');
+ close(E.wildcardPlayChance(teams.BUF),.01);close(E.wildcardPlayChance(teams.SF),.16);
+ close(E.wildcardPlayChance(teams.CHI),.89);close(E.wildcardPlayChance(teams.NYG),.77);
+});
+test('joint path counts overlap once and requires the same completion to cover R1 and SB',()=>{
+ const s=[{a:'BUF',n:'SF',p:1}],r=[p('QB','BUF'),p('RB','BUF'),p('W/T','SF'),p('W/T','SF',1)];
+ const av=[p('RB','SF'),p('QB','CHI'),p('RB','CHI'),p('W/T','CHI'),p('W/T','CHI',1),p('RB','CHI',1)];
+ const j=E.jointPaths(r,av,D.teams,s);assert.equal(j.paths[0].minPicks,6);assert.equal(j.reachable,1);
+ assert.equal(E.jointPaths([...r,p('QB','SF')],av,D.teams,s).reachable,0);
+ assert.equal(E.jointPaths(r,av.filter(x=>x.pos!=='QB'),D.teams,s).reachable,0);
+ const both=[p('QB','CIN'),p('RB','CIN'),p('W/T','CHI'),p('W/T','CHI',1),p('RB','CHI')];
+ assert.equal(E.jointPaths([],both,D.teams,[{a:'CIN',n:'CHI',p:1}]).paths[0].minPicks,5);
+});
+test('joint minimum agrees with brute-force legal subset completion',()=>{
+ const s=[{a:'BUF',n:'CHI',p:1}],pool=[p('QB','BUF'),p('RB','BUF'),p('W/T','BUF'),p('QB','CHI'),p('RB','CHI'),p('W/T','CHI'),p('W/T','CHI',1),p('RB','CIN'),p('W/T','CIN')];
+ for(let i=0;i<pool.length;i++){
+  const r=pool.slice(0,i),av=pool.slice(i);let min=Infinity;
+  for(let mask=0;mask<(1<<av.length);mask++){
+   const add=av.filter((_,i)=>mask&(1<<i)),all=[...r,...add];
+   if(E.coverage(all.filter(p=>p.team!=='BUF')).full&&E.coverage(all.filter(p=>p.team==='BUF'||p.team==='CHI')).full)min=Math.min(min,add.length);
+  }
+  assert.equal(E.jointPaths(r,av,D.teams,s).paths[0].minPicks,min);
+ }
+});
+test('same-team QB stack with Chase and Higgins outranks an unrelated competing QB',()=>{
+ const r=["Ja'Marr Chase",'Tee Higgins'].map(named);
+ const ranked=E.recommend(P,r,D.teams,{pick:13,next:24,size:6,strategy:'final'});
+ assert.ok(ranked.find(x=>x.name==='Joe Burrow').score>ranked.find(x=>x.name==='Caleb Williams').score);
+});
+test('all-round coverage is joint and bounded by each round; bye-only build cannot cover all rounds',()=>{
+ const r=sfFour();assert.equal(E.roundCoverage(r,D.teams).allRoundsFull,0);
+ const full=['Caleb Williams',"D'Andre Swift",'Rome Odunze','Luther Burden','Amon-Ra St. Brown','Josh Allen','James Cook','D.J. Moore','Khalil Shakir','Christian McCaffrey'].map(named);
+ const result=E.roundCoverage(full,D.teams);
+ assert.ok(result.allRoundsFull>0);assert.ok(result.rows.every(x=>result.allRoundsFull<=x.full+.0001));
+});
+test('updated defaults replace stale cached seeds while preserving draft data and explicitly edited brackets',()=>{
+ const old=structuredClone(D.teams);old.find(t=>t.code==='CAR').seed=4;old.find(t=>t.code==='NYG').seed=3;
+ const state={teams:old,picks:['a'],history:['draft'],bracketEdited:false};
+ const fresh=E.refreshDefaultBracket(state,D.teams);
+ assert.equal(fresh.teams.find(t=>t.code==='CAR').seed,3);assert.deepEqual(fresh.picks,['a']);assert.deepEqual(fresh.history,['draft']);
+ const custom={...state,bracketEdited:true};assert.equal(E.refreshDefaultBracket(custom,D.teams),custom);
 });

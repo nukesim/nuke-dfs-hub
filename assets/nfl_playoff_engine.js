@@ -29,8 +29,8 @@ function evaluate(roster,sc){let full=0,slots=0,qb=0,active=0;const paths=sc.map
 function nextPick(slot,round,teams=6){return (round-1)*teams+(round%2?slot:teams-slot+1);}
 function probabilitySurvives(adp,pick){if(!Number.isFinite(adp)||adp<=0)return .55;const scale=Math.max(3,adp*.13);return 1/(1+Math.exp(Math.max(-40,Math.min(40,(pick-adp)/scale))));}
 function finishPath(roster,available,s,room=10-roster.length){
- const active=roster.filter(p=>p.team===s.a||p.team===s.n);const c=coverage(active);let selected=active.slice();const added=[];
- const pool=available.filter(p=>(p.team===s.a||p.team===s.n)&&!roster.some(r=>r.id===p.id)).slice().sort((a,b)=>(a.adp??1e6)-(b.adp??1e6));
+ const active=roster.filter(p=>p.points>0&&(p.team===s.a||p.team===s.n));const c=coverage(active);let selected=active.slice();const added=[];
+ const pool=available.filter(p=>p.points>0&&(p.team===s.a||p.team===s.n)&&!roster.some(r=>r.id===p.id)).slice().sort((a,b)=>(a.adp??1e6)-(b.adp??1e6));
  while(!coverage(selected).full&&added.length<room){const before=coverage(selected).slots;const p=pool.find(p=>!added.includes(p)&&coverage([...selected,p]).slots>before);if(!p)break;selected.push(p);added.push(p);}
  return {...c,canFinish:coverage(selected).full,needed:5-c.slots,added};
 }
@@ -54,38 +54,86 @@ function wildcardValue(players,quality){
  const depth=pool.filter(p=>!used.has(p.id)).slice(0,2).reduce((s,p)=>s+(p.pos==='QB'?.025:.08)*(quality[p.id]||0),0);
  return value+depth;
 }
+// Minimum number of future picks needed to fill BOTH legal lineups in the
+// same final matchup. Count overlap once; test both possible flex positions.
+const TARGETS=[[1,2,2],[1,1,3]];
+function jointPaths(roster,available,teams,sc=scenarios(teams)){
+ const wc=new Set(teams.filter(t=>t.seed!==1).map(t=>t.code)),field=new Set(teams.map(t=>t.code));
+ const ids=new Set(roster.map(p=>p.id));
+ const r=roster.filter(p=>p.points>0&&field.has(p.team)),pool=[...new Map(available.filter(p=>p.points>0&&field.has(p.team)&&!ids.has(p.id)).map(p=>[p.id,p])).values()];
+ const byTeam=Object.fromEntries(teams.map(t=>[t.code,counts(pool.filter(p=>p.team===t.code))]));
+ const wcPool=counts(pool.filter(p=>wc.has(p.team))),wcRoster=counts(r.filter(p=>wc.has(p.team))),room=Math.max(0,10-roster.length);
+ let reachable=0,progress=0,full=0;
+ const paths=sc.map(s=>{
+  const pair=[s.a,s.n],sbPlayers=r.filter(p=>pair.includes(p.team)),sbRoster=counts(sbPlayers),slots=coverage(sbPlayers).slots;
+  let min=Infinity;
+  for(const wt of TARGETS)for(const st of TARGETS){
+   let need=0;
+   for(let i=0;i<POS.length;i++){
+    const pos=POS[i],w=Math.max(0,wt[i]-wcRoster[pos]),b=Math.max(0,st[i]-sbRoster[pos]);
+    const overlap=pair.filter(t=>wc.has(t)).reduce((n,t)=>n+(byTeam[t]?.[pos]||0),0);
+    const sbSupply=pair.reduce((n,t)=>n+(byTeam[t]?.[pos]||0),0);
+    if(w>wcPool[pos]||b>sbSupply){need=Infinity;break;}
+    need+=w+b-Math.min(w,b,overlap);
+   }
+   min=Math.min(min,need);
+  }
+  const canFinish=min<=room;
+  if(canFinish){reachable+=s.p;progress+=s.p*Math.pow(slots/5,2.3);if(slots===5)full+=s.p;}
+  return {...s,slots,canFinish,minPicks:min};
+ });
+ return {reachable,progress,full,paths};
+}
+// Read the external qualification/bye forecast only on the default bracket.
+// The selected bracket remains the conservative positional-coverage scenario.
+function refreshDefaultBracket(state,sourceTeams){
+ return state.bracketEdited?state:{...state,teams:sourceTeams.map(t=>({...t})),bracketEdited:false};
+}
+function wildcardPlayChance(team){
+ if(Number.isFinite(team.playoffOdds)&&Number.isFinite(team.byeOdds))return Math.max(0,Math.min(1,(team.playoffOdds-team.byeOdds)/100));
+ return team.seed===1?0:1;
+}
 function recommend(players,roster,teams,opts={}){
- const sc=scenarios(teams),base=evaluate(roster,sc),room=10-roster.length;if(room<=0)return [];
+ const sc=scenarios(teams),base=evaluate(roster.filter(p=>p.points>0),sc),room=10-roster.length;if(room<=0)return [];
  const field=new Set(teams.map(t=>t.code));const eligible=players.filter(p=>field.has(p.team)&&p.points>0&&!roster.some(r=>r.id===p.id));
  const quality={};for(const pos of POS){const ps=[...eligible,...roster].filter(p=>p.pos===pos&&p.points>0),top=Math.max(1,...ps.map(p=>p.points));ps.forEach(p=>quality[p.id]=p.points/top);}
- const wc=wildcardReadiness(roster,teams,eligible),wcValue=wildcardValue(wc.players,quality);
+ const wc=wildcardReadiness(roster,teams,eligible),wcValue=wildcardValue(wc.players,quality),baseJoint=jointPaths(roster,eligible,teams,sc);
+ const strategy=opts.strategy==='survival'?'survival':opts.strategy==='balanced'?'balanced':'final';
+ const w=strategy==='survival'?{sb:.8,r1:1.35}:strategy==='balanced'?{sb:1,r1:1}:{sb:1.35,r1:.82};
  const pick=Number(opts.pick)||1,next=Number(opts.next)||pick+6;
  return eligible.map(p=>{
-  const after=evaluate([...roster,p],sc),gain=after.slots-base.slots,fullGain=after.full-base.full;
-  const stack=roster.some(r=>r.team===p.team&&((r.pos==='QB'&&p.pos==='W/T')||(p.pos==='QB'&&r.pos==='W/T')));
+  const after=evaluate([...roster.filter(r=>r.points>0),p],sc),gain=after.slots-base.slots,fullGain=after.full-base.full;
+  const joint=jointPaths([...roster,p],eligible,teams,sc),pathGain=joint.progress-baseJoint.progress,reachableGain=joint.reachable-baseJoint.reachable;
+  const stackCount=roster.filter(r=>r.points>0&&r.team===p.team&&((r.pos==='QB'&&p.pos==='W/T')||(p.pos==='QB'&&r.pos==='W/T'))).length,stack=stackCount>0;
   const team=teams.find(t=>t.code===p.team),den=teams.filter(t=>t.conf===team.conf).reduce((s,t)=>s+t.odds,0),sb=team.odds/den;
   const availableNext=probabilitySurvives(p.adp,next),value=Number.isFinite(p.adp)?Math.max(-1,Math.min(1,(pick-p.adp)/15)):0;
   // Score slot gains by the supplied projection's relative positional strength.
   // Penalize big reaches beyond the next turn: a late depth piece should not
   // displace premium early talent just because its team has a high SB price.
   const q=quality[p.id]||0,reach=Number.isFinite(p.adp)?Math.min(1,Math.max(0,p.adp-next)/Math.max(12,2*(opts.size||6))):.5;
-  const sbScore=100*(.48*gain*(.25+.75*q)+.85*fullGain*(.5+.5*q)+.18*sb*q+.07*Number(stack)*sb+.035*value+.035*(1-availableNext)-.20*reach);
-  const afterWc=wildcardReadiness([...roster,p],teams,eligible),bye=team.seed===1,wcGain=afterWc.slots-wc.slots;
+  const sbScore=100*(.22*gain*(.35+.65*q)+1.20*fullGain*(.65+.35*q)+1.65*pathGain+.55*reachableGain+.13*sb*q+.30*Math.min(2,stackCount)*sb*(p.pos==='QB'&&gain<1e-9?0:joint.reachable>0?1:.2)+.04*value+.04*(1-availableNext)-.24*reach);
+  const afterWc=wildcardReadiness([...roster,p],teams,eligible),bye=team.seed===1,wcGain=afterWc.slots-wc.slots,playChance=wildcardPlayChance(team);
   const strengthGain=Math.max(0,wildcardValue(afterWc.players,quality)-wcValue);
   const completesWc=!wc.full&&afterWc.full;
-  const byePenalty=bye?5*Math.pow(Math.max(0,afterWc.byeCount-1),2)*(wc.full?.35:1):0;
-  const deadlinePenalty=bye&&!wc.full?12*Math.max(0,3-afterWc.slack):0;
+  // Do not force seven WC players at the expense of a full final path.
+  // Protect legal R1 feasibility, reduce urgency when picks remain, and favor
+  // correlated SB constructions even when they contain high-upside bye teams.
+  const urgency=wc.full?.75:Math.max(.55,1.25-.14*Math.max(0,wc.slack));
+  const r1Score=urgency*(29*strengthGain+5*wcGain+7*Number(completesWc))*playChance;
+  const depthPenalty=bye&&!wc.full?5*Math.max(0,2-afterWc.slack):0;
   const impossiblePenalty=afterWc.canComplete?0:220;
-  const score=sbScore+45*strengthGain+8*wcGain+12*Number(completesWc)-byePenalty-deadlinePenalty-impossiblePenalty;
+  const score=w.sb*sbScore+w.r1*r1Score-depthPenalty-impossiblePenalty;
   let reason=bye?'Wild Card bye · zero R1 points':wcGain>0?'Fills Wild Card '+(p.pos==='W/T'?'W/T / FLEX':p.pos+' / starting')+' slot':strengthGain>.001?'Improves Wild Card lineup / depth':'No added Wild Card scoring value';
   if(completesWc)reason='Completes five Wild Card starters';
   if(!afterWc.canComplete)reason+=' · cannot finish five R1 starters';
   else if(bye&&!wc.full&&afterWc.slack<=1)reason+=' · too few spare picks for R1';
-  if(fullGain>.00001)reason+=' · completes '+(fullGain*100).toFixed(1)+'% SB paths';
+  if(fullGain>.00001)reason+=' · completes '+(fullGain*100).toFixed(1)+' pp SB paths';
+  else if(pathGain>.003)reason+=' · strengthens jointly reachable SB paths';
+  if(joint.reachable<.000001&&afterWc.canComplete)reason+=' · no joint R1 + final route remains';
   if(stack)reason+=' · QB/receiver stack';
   if(Number.isFinite(p.adp)&&p.adp<pick-5)reason+=' · past ADP';
   if(reach>.4)reason+=' · likely available later';
-  return {...p,score,fullGain,slotGain:gain,sb,availableNext,reason,fullAfter:after.full,bye,wcGain,wcStrengthGain:strengthGain,wcSlotsAfter:afterWc.slots,wcCanComplete:afterWc.canComplete};
+  return {...p,score,fullGain,slotGain:gain,sb,availableNext,reason,fullAfter:after.full,bye,wcGain,wcStrengthGain:strengthGain,wcSlotsAfter:afterWc.slots,wcCanComplete:afterWc.canComplete,pathGain,reachableAfter:joint.reachable,reachableGain,playChance};
  }).sort((a,b)=>Number(b.wcCanComplete)-Number(a.wcCanComplete)||b.score-a.score||(a.adp??1e6)-(b.adp??1e6));
 }
 function conferenceOutcomes(teams,strength){
@@ -113,11 +161,12 @@ function fitConference(teams){
  return {paths,error,strength};
 }
 function roundCoverage(roster,teams){
- validateTeams(teams);const a=fitConference(teams.filter(t=>t.conf==='AFC')),n=fitConference(teams.filter(t=>t.conf==='NFC'));
+ roster=roster.filter(p=>p.points>0);validateTeams(teams);const a=fitConference(teams.filter(t=>t.conf==='AFC')),n=fitConference(teams.filter(t=>t.conf==='NFC'));
  const rows=[0,1,2,3].map((r)=>({round:['Wild Card','Divisional','Conference','Super Bowl'][r],full:0,slots:0}));
- for(const x of a.paths)for(const y of n.paths){for(let r=0;r<3;r++){const active=new Set([...x.rounds[r],...y.rounds[r]]),c=coverage(roster.filter(p=>active.has(p.team))),p=x.p*y.p;rows[r].full+=p*Number(c.full);rows[r].slots+=p*c.slots;}}
+ let allRoundsFull=0;
+ for(const x of a.paths)for(const y of n.paths){let full=true;const p=x.p*y.p;for(let r=0;r<4;r++){const active=new Set([...x.rounds[r],...y.rounds[r]]),c=coverage(roster.filter(p=>active.has(p.team)));if(r<3){rows[r].full+=p*Number(c.full);rows[r].slots+=p*c.slots;}full=full&&c.full;}if(full)allRoundsFull+=p;}
  const sb=evaluate(roster,scenarios(teams));rows[3].full=sb.full;rows[3].slots=sb.slots;
- return {rows,error:Math.max(a.error,n.error)};
+ return {rows,allRoundsFull,error:Math.max(a.error,n.error)};
 }
 function parseCSV(text){
  if(text.length>8000000)throw Error('CSV is too large (8 MB maximum).');
@@ -132,6 +181,6 @@ function normalizePlayers(rows,allTeams){
  const names=Object.fromEntries(allTeams.map(t=>[t.name,t.code])),seen=new Set();
  return rows.flatMap(r=>{const id=r.playerId||r.id,name=(r.firstName+' '+r.lastName).trim(),pos=r.slotName.trim(),team=names[r.teamName.trim()]||'';if(!id||!name||!POS.includes(pos)||seen.has(id))return [];seen.add(id);const adp=Number(r.adp),points=Number(r.projectedPoints);return [{id,name,pos,team,teamName:r.teamName,adp:Number.isFinite(adp)&&adp>0?adp:null,points:Number.isFinite(points)&&points>=0?points:0}];});
 }
-const api={counts,coverage,lineup,validateTeams,scenarios,evaluate,nextPick,probabilitySurvives,finishPath,wildcardReadiness,wildcardValue,ADVANCEMENT,recommend,conferenceOutcomes,fitConference,roundCoverage,parseCSV,normalizePlayers};
+const api={counts,coverage,lineup,validateTeams,scenarios,evaluate,nextPick,probabilitySurvives,finishPath,wildcardReadiness,wildcardValue,jointPaths,wildcardPlayChance,refreshDefaultBracket,ADVANCEMENT,recommend,conferenceOutcomes,fitConference,roundCoverage,parseCSV,normalizePlayers};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.Playoff=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -311,7 +311,8 @@
       "conf": "NFC"
     }
   ],
-  "adpRetrieved": "2026-12-28",
+  "adpRetrieved": "2026-12-30",
   "qualificationSource": "https://amp.nfl.com/news/nfl-postseason-probabilities-how-week-17-can-impact-afc-nfc-playoff-pictures",
-  "qualificationUpdated": "2026-12-29 15:00 America/New_York"
+  "qualificationUpdated": "2026-12-29 15:00 America/New_York",
+  "adpVersion": "50dd14da3eb4f86b1789f23859847afa43a77bfd657f6a2af5801ba0ae30a702"
 }

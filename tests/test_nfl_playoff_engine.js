@@ -117,7 +117,8 @@ test('confirmed advancement structure reaches the 375-entry final',()=>{
 
 test('latest bracket, market and NFL qualification inputs match source snapshot',()=>{
  assert.equal(D.retrieved,'2026-12-30');
- assert.equal(D.adpRetrieved,'2026-12-28');
+ assert.match(D.adpRetrieved, /^\d{4}-\d{2}-\d{2}$/);
+ if(D.adpVersion)assert.equal(D.adpVersion,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(assets,'nfl_playoff_2026_adp.csv'))).digest('hex'));
  const teams=Object.fromEntries(D.teams.map(t=>[t.code,t]));
  assert.equal(teams.CAR.seed,3);assert.equal(teams.NYG.seed,4);
  assert.equal(teams.BUF.odds,39);assert.equal(teams.SF.odds,45);

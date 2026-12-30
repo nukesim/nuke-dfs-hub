@@ -7,8 +7,11 @@ bracket and draft state; other simulators and bestball tools are unchanged.
 - Confirmed advancement: Wild Card 2 of 6; Divisional 1 of 10; Conference
   1 of 10; a 375-entry Super Bowl final.
 - Original supplied Underdog CSV, including its 2026 team assignments.
-- Kalshi projected seeds and conference odds captured December 28, 2026,
-  09:36 ET: <https://kalshi.com/nfl/playoff-bracket>.
+- Kalshi projected seeds and conference odds captured December 30, 2026,
+  10:53 ET: <https://kalshi.com/nfl/playoff-bracket>.
+- Dec. 29 NFL Next Gen Stats playoff and No. 1 seed odds (3 PM ET); these inform
+  Wild Card risk. Kalshi championship prices are displayed separately. The
+  projected field remains the basis of the normalized bracket simulation.
 - All 49 AFC–NFC final matchups, exact legal slot counting, actual possible
   starters and available-player completions. A second QB never fills flex.
 - Editable seeds, teams and conference prices. Separate conference prices
@@ -17,17 +20,26 @@ bracket and draft state; other simulators and bestball tools are unchanged.
 - Early-round legal coverage uses exhaustive NFL reseeding and pairwise
   strengths fitted to conference-winner prices. These are derived model
   probabilities, not Kalshi quotes for individual rounds.
-- Fit prioritizes Wild Card scoring strength, missing starting positions,
-  best-ball depth and the ability to finish five scoring slots with the picks
-  left. Picks that preserve that ability rank ahead of picks that cannot.
-  Additional bye-team picks receive escalating penalties while R1 is incomplete.
-  Within those constraints it rewards final-lineup paths, relative CSV strength,
-  QB/receiver stacks and ADP timing. A bye-team QB needs a Wild Card QB partner.
-- Five Wild Card starters and seven positive-projection scoring players are
-  heuristic build targets, not contest eligibility rules or a claimed advance
-  probability. Full coverage alone does not imply a top-two first-round score.
-  The supplied projection's time horizon is unverified, so relative player
-  strength is a proxy rather than a fabricated per-game fantasy forecast.
+- Default **Final upside** mode rewards five-slot Super Bowl paths and
+  correlated progress toward them, while retaining a hard R1 feasibility
+  guardrail. Balanced and R1 survival modes alter those priorities, without
+  imposing a fixed bye-player maximum or seven-scorer requirement.
+- Each candidate is evaluated for jointly reachable R1 and final lineups with
+  the same remaining picks. Overlapping starters count once; both legal flex
+  configurations are checked. Reachable probability mass is an upper bound
+  conditional on the projected field and existing available pool, not an
+  advancement or actual future draft-availability forecast.
+- NFL Next Gen Stats R1 participation risk (qualification minus bye) discounts
+  opening-round contributions for teams with uncertain status. It does not
+  replace the projected seeds or simulate the rest of the regular season.
+- Reseeded outcome paths also report joint five-slot coverage across all four
+  playoff rounds. Scores, ownership, uniqueness and opponent placements are
+  not simulated. Five Wild Card starters and six or seven positive-projection
+  players are build/depth targets. The supplied projection's time horizon
+  remains unverified, so relative player strength is a proxy rather than a
+  fabricated per-game fantasy forecast.
+- Unedited cached brackets automatically adopt newly bundled snapshots; custom
+  brackets and all roster, exclusion, ADP and portfolio data are preserved.
 - Configurable draft size/seat. Six-person snake is the default and must be
   changed if the actual room differs. One Draft action advances one own pick;
   X marks a player unavailable without changing the own-pick counter.
@@ -51,7 +63,7 @@ node --test tests/test_nfl_playoff_engine.js
 python -m unittest discover -s tests -p test_nfl_playoff_data.py
 ```
 
-Engine tests enumerate all tested position mixes, NFL reseeding paths, byes,
+Engine tests enumerate all tested position mixes, joint R1 + final feasibility, NFL reseeding paths, byes,
 market normalization, zero odds, legal flex behavior, snake picks, CSV parsing,
 repair feasibility and recommendation gains. The loader checks source columns,
 numeric values, script-safe JSON and required injection markers.

@@ -15,6 +15,7 @@ from nuke_odds import load_current_odds
 from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, name_key
 from nuke_spy import build, check, masks, RULES
 from nuke_spy_rating import rate, reference, WEIGHTS
+from nuke_spy_reference import read_reference, blend_reference
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
 
@@ -174,7 +175,9 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
     use_context=st.toggle("Apply market / weather to modeled projections",value=True,key="spy_apply_context")
     with st.popover("Update context / sources"):
         context_upload=st.file_uploader("Optional updated game context CSV",type="csv",key="spy_context_csv")
-        if str(slate_date) == "2026-12-27":
+        if str(slate_date) == "2027-01-03":
+            st.caption("Jan 3: MySportsWeather opening lines and kickoff wind, gusts and rain probability; DraftKings current totals via CLEATZ Dec 31 5:26 PM ET. KrashBoard Dec 30 8:52 AM ET game-window amounts where supported. Atlanta, Dallas and Arizona show outdoor forecasts if roofs open; roof positions unconfirmed. Early forecast, recheck before lock.")
+        elif str(slate_date) == "2026-12-27":
             st.caption("Dec 27: MySportsWeather opening totals and Sunday kickoff wind/gusts and rain probability; latest matching NUKE consensus current totals; KrashBoard Dec 27 9:33 AM ET game-window rainfall. Atlanta fields show outdoor conditions if the roof opens; roof position is unconfirmed. Weather checked at 17:17 UTC. Light rain is possible in Baltimore, Pittsburgh and Miami; no automatic passing weather penalty.")
         elif str(slate_date) == "2026-12-20":
             st.caption("Week 15 (Dec 20): MySportsWeather opening totals and Sunday kickoff forecasts; latest matching NUKE consensus current totals; KrashBoard Dec 19 11:23 PM ET game-window precipitation estimates. Houston and Arizona weather is the outside forecast if the roof opens. Roof status is unconfirmed.")
@@ -183,7 +186,7 @@ with st.expander("Vegas & Weather · game environment",expanded=True):
         else:
             st.caption("Dated game context (when available); latest matching NUKE consensus current totals.")
         st.caption("Opening and current may differ by book. Rainfall is a forecast, not an observation. Weather does not refresh automatically.")
-        st.markdown("[MySportsWeather](https://mysportsweather.com/nfl) · [KrashBoard](https://www.krashboard.app/nfl/weather-report)")
+        st.markdown("[MySportsWeather](https://mysportsweather.com/nfl) · [KrashBoard](https://www.krashboard.app/nfl/weather-report) · [CLEATZ](https://cleatz.com/nfl/weather-report/)")
         st.caption("Passing weather inputs are manually selected research assumptions; rain probability alone does not imply heavy rain.")
     try:
         context=load_context(p,slate_date,load_current_odds(),pd.read_csv(context_upload) if context_upload else None)
@@ -216,24 +219,23 @@ if use_context and not context.empty:
     p=apply_context(p,context)
 
 p["auto_qb_eligible"]=p.groupby(["Team","Position"]).Salary.rank(method="first",ascending=False).eq(1)
-st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · modeled ownership and points")
+st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · ownership and points are estimated")
 st.caption(f"Injuries: {news_note} · {len(removed)} excluded · {len(qb_ids)} assumed starters. Weekly snapshot dated Dec 5 applies to Week 13 only.")
 with st.sidebar.expander("SPY · projections / ownership"):
-    st.caption("Default estimates blend season FPPG, salary and role; ownership is a modeled prior, not SPY-specific. Optional CSV: ID, Proj, Own (percentage points, e.g. 8.5).")
+    st.caption("Default estimates blend season FPPG, salary and role. Upload a private reference file (ID/Proj/Own or Id/ProjPts/ProjOwn). Ownership is in percentage points.")
     override=st.file_uploader("Projection / ownership CSV",type="csv",key="spy_override")
     if override is not None:
         try:
-            o=pd.read_csv(override,dtype={"ID":str})
-            if not {"ID","Proj","Own"}.issubset(o.columns) or o.ID.duplicated().any(): raise ValueError("Expected unique ID, Proj, Own columns.")
-            if not set(o.ID).issubset(set(raw.ID.astype(str))): raise ValueError("Override contains unknown slate IDs.")
-            for col in ["Proj","Own"]:
-                o[col]=pd.to_numeric(o[col],errors="raise")
-                if not np.isfinite(o[col]).all() or (col=="Own" and not o[col].between(0,100).all()): raise ValueError("Invalid estimates.")
-            old_proj=p.Proj.copy()
-            for col in ["Proj","Own"]:
-                p[col]=p.ID.map(o.set_index("ID")[col]).fillna(p[col])
-            p["Ceil"]+=p.Proj-old_proj
-            st.success(f"Applied {len(o)} player overrides.")
+            ref_data,alternate=read_reference(override,raw.ID.astype(str))
+            token=hashlib.sha1((str(slate_date)+str(alternate)).encode()).hexdigest()[:12]
+            own_weight=st.slider("Reference ownership weight (%)",0,100,70 if alternate else 100,5,key=f"spy_own_weight_{token}") if "Own" in ref_data else 0
+            proj_weight=st.slider("Reference points weight (%)",0,100,0 if alternate else 100,5,key=f"spy_proj_weight_{token}") if "Proj" in ref_data else 0
+            p,matched=blend_reference(p,ref_data,own_weight/100,proj_weight/100)
+            if not matched:
+                st.warning("No available players match the reference; NUKE estimates unchanged.")
+            else:
+                st.success(f"Matched {matched} available players · ownership {own_weight}% reference · points {proj_weight}% reference")
+            st.caption("Reference blends are session-only; unmatched players retain NUKE estimates. Injury exclusions and starter selections still apply. Ownership can change before lock.")
         except Exception as e:
             st.error(str(e)); st.stop()
 st.subheader("Choose your QB")
@@ -289,7 +291,7 @@ with st.sidebar.expander("SPY · rulebook"):
 if q!=-1:
     qb=p.iloc[q]
     _,_,partner_mask,bring_mask,_=masks(p,q)
-    st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} modeled pts · {qb.Own:.1f}% modeled ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
+    st.caption(f"{qb.Name} · ${qb.Salary:,} · {qb.Proj:.1f} estimated pts · {qb.Own:.1f}% estimated ownership · {int(partner_mask.sum())} eligible partners · {int(bring_mask.sum())} eligible bring-backs")
 else:
     st.caption("All-QB comparison: up to ten baseline candidates per eligible QB, plus targeted searches when refreshed or constrained.")
 @st.cache_data(max_entries=64,show_spinner=False)

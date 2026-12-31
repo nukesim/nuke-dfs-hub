@@ -43,3 +43,17 @@ def test_week15_main_slate_context():
     assert a.at["CIN@CAR", "Proj"] > 20
     assert a.at["JAX@HOU", "Proj"] < 20
     assert c.at["MIA@GB", "Odds source"] == "MySportsWeather opener / NUKE consensus"
+
+
+def test_january_3_main_slate_context():
+    games = ["DET@CHI","SEA@CAR","NYG@DAL","PHI@SF","BUF@MIA","NO@ATL","PIT@TEN","LAR@TB","LV@ARI","IND@CLE","MIN@NYJ"]
+    p = pd.DataFrame({"Game": games})
+    c = load_context(p, "2027-01-03").set_index("Game")
+    assert len(c) == 11
+    assert not c[["Opening", "Current", "Rain %", "Wind mph", "Gust mph", "Weather", "Risk", "Pass adj %"]].isna().any().any()
+    assert c.at["PHI@SF", "Move"] == -5
+    assert c.at["PHI@SF", "Pass adj %"] == pytest.approx(-5/46.5*35)
+    assert pd.isna(c.at["PHI@SF", "Rain in"])
+    assert c.at["NYG@DAL", "Pass weather %"] == 0
+    assert c.at["DET@CHI", "Move"] == -3
+    assert c.at["NO@ATL", "Odds source"] == "MySportsWeather opener / DraftKings via CLEATZ"

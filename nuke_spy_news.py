@@ -58,7 +58,7 @@ def annotate(p,slate_date,live):
         key=(team_key(row.Team),name_key(row.Name))
         status=status_key(row.Status)
         source="DK salary CSV"
-        if key in snap: status=snap[key]; source="Week 13 report snapshot"
+        if key in snap: status=snap[key]; source=f"Slate snapshot {slate_date}"
         if key in live:
             latest,stamp=live[key]
             # Only override weekly data with a dated report close to this slate.

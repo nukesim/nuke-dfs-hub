@@ -16,6 +16,7 @@ from nuke_spy_news import annotate, fetch_injuries, starter_options, YELLOW, nam
 from nuke_spy import build, check, masks, RULES
 from nuke_spy_rating import rate, reference, WEIGHTS
 from nuke_spy_reference import read_reference, blend_reference
+from nuke_spy_qb_calibration import calibrate_qb_ownership
 from dk_export import build_lineup_only_csv, lineup_to_dk_slots, ANALYSIS_ROSTER_HEADERS
 from nuke_nav import render_nav
 
@@ -140,6 +141,9 @@ try:
             st.dataframe(removed[["Name","Team","Position","SPY Status","SPY Source"]],hide_index=True)
         qb_ids=[]
         qb_options=starter_options(p,depth)
+        if depth and str(slate_date)=="2027-01-03":
+            st.caption("PIT: Drew Allar named starter, Will Howard backup (Steelers report Dec 30). NYG: Winston expected starter. Other teams use salary order unless a dated depth chart is available.")
+            st.markdown("[PIT starter report](https://www.steelers.com/news/week-17-injury-report-titans) · [NYG starter report](https://www.nfl.com/news/nfl-fantasy-2026-start-em-sit-em-quarterbacks-for-week-17)")
         with st.popover("Review / change starting QBs",use_container_width=True):
             st.caption("One assumed starter per team. Questionable QBs are not confirmed inactive. Salary-order fallback is unverified.")
             for team,ids in qb_options.items():
@@ -164,6 +168,9 @@ def estimates(p,raw,slate_date):
     return _estimate_spy_local(p,raw,slate_date)
 
 p["Own"],p["Proj"],p["Ceil"]=estimates(p,raw,slate_date)
+p,qb_calibrated=calibrate_qb_ownership(p,slate_date)
+if str(slate_date)=="2027-01-03" and not qb_calibrated:
+    st.warning("The early-week QB calibration is no longer applicable to the available starters. Review the QB pool or upload an updated reference.")
 if str(slate_date) in SPY_RB1:
     expected=SPY_RB1[str(slate_date)]
     available={(str(t).upper(),name_key(n)) for t,n in zip(p.Team,p.Name)}
@@ -220,9 +227,9 @@ if use_context and not context.empty:
 
 p["auto_qb_eligible"]=p.groupby(["Team","Position"]).Salary.rank(method="first",ascending=False).eq(1)
 st.caption(f"{slate_date:%b %d, %Y} · DraftKings main slate · {len(p)} available players · ownership and points are estimated")
-st.caption(f"Injuries: {news_note} · {len(removed)} excluded · {len(qb_ids)} assumed starters. Weekly snapshot dated Dec 5 applies to Week 13 only.")
+st.caption(f"Injuries: {news_note} · {len(removed)} excluded · {len(qb_ids)} assumed starters. Dated starter assumptions apply only to the matching slate.")
 with st.sidebar.expander("SPY · projections / ownership"):
-    st.caption("Default estimates blend season FPPG, salary and role. Upload a private reference file (ID/Proj/Own or Id/ProjPts/ProjOwn). Ownership is in percentage points.")
+    st.caption("Default estimates blend season FPPG, salary and role. Jan 3 QB ownership uses early-week calibrated tiers when the two chalk starters are present. Upload a private reference file (ID/Proj/Own or Id/ProjPts/ProjOwn). Ownership is in percentage points.")
     override=st.file_uploader("Projection / ownership CSV",type="csv",key="spy_override")
     if override is not None:
         try:
@@ -240,6 +247,14 @@ with st.sidebar.expander("SPY · projections / ownership"):
             st.error(str(e)); st.stop()
 st.subheader("Choose your QB")
 all_qs=p.index[(p.Position=="QB")&p.auto_qb_eligible].tolist()
+blocked_ownership=int(p.loc[all_qs,"Own"].ge(10).sum())
+with st.expander(f"Review QB ownership · {blocked_ownership} blocked at 10%+",expanded=False):
+    qb_view=p.loc[all_qs,["Name","Team","Salary","Proj","Own"]].sort_values("Own",ascending=False).copy()
+    qb_view["Ownership gate"]=np.where(qb_view.Own>=10,"Blocked (10%+)","Pass (<10%)")
+    st.caption(f"{int(qb_view.Own.ge(10).sum())} starters blocked by ownership alone. Passing the ownership gate does not guarantee a qualifying nine-rule lineup.")
+    if qb_calibrated:
+        st.caption("Jan 3 early-week calibrated QB tiers; uploaded references can revise these estimates.")
+    st.dataframe(qb_view,hide_index=True,use_container_width=True,column_config={"Own":st.column_config.NumberColumn("Ownership %",format="%.2f%%"),"Proj":st.column_config.NumberColumn("Points",format="%.2f")})
 @st.cache_data(max_entries=16,show_spinner=False)
 def qb_feasibility(p,qbs):
     good=[]; blocked=[]; benchmarks={}
@@ -247,7 +262,7 @@ def qb_feasibility(p,qbs):
         _,_,partners,backs,_=masks(p,q)
         name=p.at[q,"Name"]
         if p.at[q,"Own"]>=10:
-            reason="QB ownership is 10% or higher"
+            reason=f"QB ownership {p.at[q,'Own']:.1f}% is 10% or higher"
         elif partners.sum()<2:
             reason=f"Only {int(partners.sum())} qualifying stack partners (need 2)"
         elif not backs.any():
